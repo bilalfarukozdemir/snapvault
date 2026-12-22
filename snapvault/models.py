@@ -1,6 +1,7 @@
 import ipaddress
 import json
 import queue
+import re
 import socket
 import threading
 import time
@@ -10,6 +11,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urljoin, urlsplit
 
+import idna
 import requests
 from requests.structures import CaseInsensitiveDict
 
@@ -29,6 +31,12 @@ def default_user_agent():
 
 class FetchError(OSError):
     """A network fetch was refused or failed."""
+
+
+def is_text_type(content_type):
+    """Tell text formats from PDFs, images and other binary types; no header counts as text."""
+    kind = content_type.split(";")[0].strip().lower()
+    return not kind or kind.startswith("text/") or kind.endswith(("/xml", "+xml", "/json", "+json"))
 
 
 @dataclass
@@ -66,22 +74,35 @@ def fetch_warning(exc):
                        "Redirect without a location", "Refusing to fetch a non-public address",
                        "Only HTTP(S) URLs with a host are allowed",
                        "URLs with credentials are not allowed", "Invalid URL port",
-                       "Invalid DNS address"}:
+                       "Invalid DNS address", "Unsupported content type"}:
             return f"fetch failed: {message.lower()}"
         return "fetch failed: request refused or unavailable"
     return "fetch failed: network error"
 
 
+META_CHARSET = re.compile(rb"""<meta\b[^>]*?\bcharset\s*=\s*["']?\s*([\w.:-]+)""", re.IGNORECASE)
+
+
+def declared_charset(content):
+    """Read the charset an HTML page declares in its first 1024 bytes, as browsers do."""
+    head = content[:1024]
+    match = META_CHARSET.search(head) if head.lstrip(b"\xef\xbb\xbf \t\r\n").startswith(b"<") else None
+    charset = match[1].decode("ascii", errors="ignore") if match else "utf-8"
+    # A readable meta tag proves the page is not UTF-16; the HTML standard says to use UTF-8.
+    return "utf-8" if charset.lower().startswith("utf-16") else charset
+
+
 @dataclass
 class Fetched:
     content: bytes
-    charset: str = "utf-8"
+    charset: str = ""  # from the Content-Type header; empty when the server sent none
     url: str = ""
 
     @property
     def text(self):
         try:
-            return self.content.decode(self.charset or "utf-8", errors="replace")
+            charset = self.charset or declared_charset(self.content)
+            return self.content.decode(charset, errors="replace")
         except LookupError:
             return self.content.decode("utf-8", errors="replace")
 
@@ -142,6 +163,20 @@ def check_public_url(url, resolver=None):
         if _blocked(address):
             raise FetchError("Refusing to fetch a non-public address")
     return list(dict.fromkeys(addresses))
+
+
+def ascii_host(url):
+    """Convert an international host name to the ASCII form used by TLS and HTTP headers."""
+    parts = urlsplit(url)
+    if not parts.hostname or parts.hostname.isascii():
+        return url
+    userinfo, at, address = parts.netloc.rpartition("@")
+    host, colon, port = address.partition(":")
+    try:
+        host = idna.encode(host, uts46=True).decode("ascii")
+    except idna.IDNAError as exc:
+        raise FetchError(f"Cannot resolve host: {host}") from exc
+    return parts._replace(netloc=userinfo + at + host + colon + port).geturl()
 
 
 def bounded(call, timeout):
@@ -222,9 +257,10 @@ class Context:
             return bounded(lambda: self._get(url, **kwargs), self.total_timeout)
         return self._get(url, **kwargs)
 
-    def _get(self, url, **kwargs):
+    def _get(self, url, text_only=False, **kwargs):
         deadline = self.clock() + self.total_timeout
         params = kwargs.pop("params", None)
+        url = ascii_host(url)
         origin = urlsplit(url)
         if isinstance(self.http, requests.Session) and self.resolver is None:
             raise FetchError("A resolver is required with a requests Session")
@@ -267,12 +303,14 @@ class Context:
                     location = headers.get("Location")
                     if not location:
                         raise FetchError("Redirect without a location")
-                    url, params = urljoin(url, location), None
+                    url, params = ascii_host(urljoin(url, location)), None
                     continue
                 status = getattr(response, "status_code", 200)
                 if 400 <= status <= 599:
                     raise requests.HTTPError(response=response)
                 response.raise_for_status()
+                if text_only and not is_text_type(headers.get("Content-Type") or ""):
+                    raise FetchError("Unsupported content type")
                 return self._read(response, headers, url, deadline)
             finally:
                 close = getattr(response, "close", None)
@@ -288,7 +326,7 @@ class Context:
             raise FetchError("Response is too large")
         match = [part.strip()[8:] for part in headers.get("Content-Type", "").split(";")
                  if part.strip().lower().startswith("charset=")]
-        charset = match[0].strip("\"'") if match else "utf-8"
+        charset = match[0].strip("\"'") if match else ""
         iterator = getattr(response, "iter_content", None)
         if iterator is None:
             content = response.text.encode("utf-8")

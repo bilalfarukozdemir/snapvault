@@ -204,13 +204,17 @@ class Renderer:
                 else:
                     label = label or one_line(url)
                     prefix = ""
-                parts.append(f"{prefix}[{label}](<{destination}>)" if destination else label)
+                content = f"{prefix}[{label}](<{destination}>)" if destination else label
+                parts.append(" " * raw[:1].isspace() + content + " " * raw[-1:].isspace())
             elif isinstance(node, LineBreak):
                 parts.append("  \n")
             elif isinstance(node, (Emphasis, Strong)):
                 marker = "**" if isinstance(node, Strong) else "*"
-                inner = self.inlines(node.inlines, depth + 1).strip()
-                parts.append(marker + inner + marker if inner else "")
+                inner = self.inlines(node.inlines, depth + 1)
+                text = inner.strip()
+                # CommonMark ignores markers next to whitespace, so keep it outside them.
+                before, after = inner.split(text, 1) if text else (inner, "")
+                parts.append(before + (marker + text + marker if text else "") + after)
             else:
                 raise TypeError("Invalid inline content")
         flush()
