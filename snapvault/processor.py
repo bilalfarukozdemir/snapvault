@@ -53,6 +53,9 @@ URL_PATTERN = re.compile(r"https?://(?:[^\s/?#@]+@)?(?:\[[0-9a-fA-F:.]+\]|[^\s/?
 PROTECTED_DIRS = {".git", ".github", ".snapvault", "inbox", "processed"}
 SLUG_BYTES = 80
 NAME_BYTES = 255
+# A template field alone on its line, with the blank line that separates it from its neighbour.
+FIELD_LINE = re.compile(r"^\{\{(\w+)\}\}\n\n", re.MULTILINE)
+LAST_FIELD_LINE = re.compile(r"\n\{\{(\w+)\}\}\n\Z")
 
 
 def check_no_symlinks(root, path):
@@ -282,6 +285,11 @@ def render(template, capture, note, source, links, embed_remote_images=False):
     raw["obsidian_url_field"] = values["obsidian_url_field"]
     raw["obsidian_attachments_field"] = values["obsidian_attachments_field"]
 
+    # Leave no run of blank lines behind for fields that have nothing to show.
+    for pattern in (LAST_FIELD_LINE, FIELD_LINE):
+        template = pattern.sub(
+            lambda match: "" if values.get(match[1]) == "" else match[0], template
+        )
     fields = set()
 
     def replace(match):
