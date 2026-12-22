@@ -135,6 +135,16 @@ def test_article_hidden_content_and_title():
     assert parse_article("<title>fake</title><p>visible") == ("", "visible")
 
 
+def test_decorative_images_are_skipped():
+    _, body = parse_article(
+        "<main><p>Text</p><img src='/spacer.gif' alt=''><img src='/bare.gif' alt>"
+        "<img src='/chart.png' alt='Chart'><img src='/unknown.png'></main>"
+    )
+    assert "spacer" not in body and "bare" not in body
+    assert "[Image: Chart](<https://example.org/chart.png>)" in body
+    assert "(<https://example.org/unknown.png>)" in body
+
+
 def test_article_depth_and_optional_end_tags():
     _, body = parse_article(
         "<main>" + "<div>" * 40 + "<br/><img/></unknown></br>" + "</div>" * 40
@@ -156,6 +166,17 @@ def test_hostile_nesting_finishes_quickly_with_fallback(tmp_path, flood):
     assert source == "article"
     assert note.warnings == ["parse failed: invalid article"]
     assert "https://example.org/bad" in render_blocks(note.blocks)
+
+
+@pytest.mark.parametrize("html,expected", [
+    ('<pre><code class="hljs language-python">\nprint(1)\n</code></pre>', "```python\nprint(1)\n```"),
+    ('<pre class="lang-JavaScript">x</pre>', "```js\nx\n```"),
+    ('<pre><code class="language-brainfuck">x</code></pre>', "```\nx\n```"),
+    ('<pre><code class="slang-python">  x\n\n  y</code></pre>', "```\n  x\n\n  y\n```"),
+    ("<pre>x</pre>", "```\nx\n```"),
+])
+def test_code_block_language(html, expected):
+    assert parse_article(f"<main>{html}</main>")[1] == expected
 
 
 def test_moderate_overflow_still_parses():
@@ -196,6 +217,22 @@ def test_article_blocks_inside_wrappers():
     assert "## Heading" in body and "- item\n- extra" in body
 
 
+def test_empty_blocks_are_dropped():
+    _, body = parse_article(
+        "<main><h1></h1><h2><b> </b><br></h2><blockquote><p> </p></blockquote><ul><li></li></ul>"
+        "<pre>\n</pre><p>Text</p><ol><li>One</li><li></li><li>Three</li></ol></main>"
+    )
+    assert body == "Text\n\n1. One\n2. \n3. Three"
+
+
+def test_page_with_only_empty_blocks_is_reported(tmp_path):
+    html = "<body><div id='root'><h1></h1></div></body>"
+    note, _ = extract({"kind": "url", "url": "https://example.org/app"},
+                      Context(tmp_path, StubHTTP(html)))
+    assert note.warnings == ["parse failed: no article content"]
+    assert render_blocks(note.blocks) == "[Open article](<https://example.org/app>)"
+
+
 def test_long_ancestor_class_is_parsed_once():
     from snapvault.extractors.article import ArticleParser
 
@@ -212,6 +249,18 @@ def test_long_ancestor_class_is_parsed_once():
     parser.feed("<main>hidden</main>" * 5000 + "</div><main>visible</main>")
     assert classes.calls == 1
     assert parser.main.children == ["visible"]
+
+
+def test_links_without_text():
+    _, body = parse_article(
+        "<main><p><a name='top'></a>Start <a id='x'><b>here</b></a></p>"
+        "<p><a href='/full.png'><img src='/small.png' alt='Diagram'></a></p>"
+        "<p><a href='/full.png'><img src='/small.png' alt='Diagram'> Caption</a></p></main>"
+    )
+    assert body == (
+        "Start **here**\n\n[Diagram](<https://example.org/full.png>)\n\n"
+        "[Caption](<https://example.org/full.png>)"
+    )
 
 
 def test_deep_svg_preserves_article_text():
