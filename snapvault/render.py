@@ -187,11 +187,14 @@ class Renderer:
                 continue
             flush(isinstance(node, (Link, Image)))
             if isinstance(node, (Link, Image)):
-                label = one_line(self.take(node.text if isinstance(node, Link) else node.alt))
+                raw = self.take(node.text if isinstance(node, Link) else node.alt)
+                label = one_line(raw)
                 url = self.take(node.url)
                 destination = safe_url(url) if url == node.url else None
                 if not destination and not label:
-                    continue  # Nothing to read or open, e.g. an inline data: image.
+                    # Nothing to read or open, e.g. an inline data: image. Words stay apart.
+                    parts.append(" " if isinstance(node, Link) and raw else "")
+                    continue
                 if isinstance(node, Image):
                     if not url.strip():
                         continue
@@ -230,6 +233,8 @@ class Renderer:
                 block_budget = self.remaining
                 content = self.inlines(node.inlines, depth + 1).strip()
                 self.remaining = available - (block_budget - self.remaining)
+                if not content:
+                    continue
                 if isinstance(node, Heading):
                     content = "#" * min(6, max(1, node.level)) + " " + content.replace("\n", " ")
             elif isinstance(node, CodeBlock):
