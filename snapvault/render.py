@@ -190,6 +190,8 @@ class Renderer:
                 label = one_line(self.take(node.text if isinstance(node, Link) else node.alt))
                 url = self.take(node.url)
                 destination = safe_url(url) if url == node.url else None
+                if not destination and not label:
+                    continue  # Nothing to read or open, e.g. an inline data: image.
                 if isinstance(node, Image):
                     if not url.strip():
                         continue

@@ -130,6 +130,15 @@ def test_emphasis_line_break_boundaries(wrapper, marker):
     )
 
 
+@pytest.mark.parametrize("url", ["data:image/png;base64," + "A" * 5000, "javascript:void(0)"])
+def test_unlinkable_url_is_not_printed_as_text(url):
+    blocks = [Paragraph([Text("before "), Image(url, ""), Link("", url), Text("after")])]
+    assert render_blocks(blocks) == "before after"
+    assert render_blocks([Paragraph([Image(url, "Chart"), Text(" "), Link("Menu", url)])]) == (
+        "Image: Chart Menu"
+    )
+
+
 def test_url_escape_percent_and_extension_delimiters():
     url = "https://example.org/a%20b%xy[]$?a=1&b=2"
     assert render_blocks([Paragraph([Link("click", url)])]) == (
