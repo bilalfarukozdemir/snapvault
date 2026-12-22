@@ -166,6 +166,17 @@ def test_moderate_overflow_still_parses():
     assert body.endswith("after")
 
 
+def test_content_hidden_by_the_page_is_skipped():
+    _, body = parse_article(
+        "<main hidden><p>secret</p></main><main><p>Text<span aria-hidden='true'>secret</span></p>"
+        "<div hidden><p>secret</p></div><div hidden=''>secret</div>"
+        "<select><option>secret</option></select><textarea>secret</textarea>"
+        "<div hidden='until-found'><p>Collapsed answer</p></div>"
+        "<p aria-hidden='false'>Visible</p></main>"
+    )
+    assert body == "Text\n\nCollapsed answer\n\nVisible"
+
+
 def test_article_blocks_inside_wrappers():
     _, body = parse_article(
         "<main><table><tr><td><pre>code</pre></td></tr></table>"

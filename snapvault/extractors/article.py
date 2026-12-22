@@ -23,6 +23,7 @@ from snapvault.render import (
 PRIORITY = 100
 HIDDEN = {"script", "style", "nav", "footer", "header", "aside", "noscript", "head",
           "iframe", "object", "template", "form", "svg", "title"}
+CONTROLS = {"select", "textarea", "datalist"}
 NOISE = {"navbox", "infobox", "ambox", "metadata", "mw-editsection", "reference",
          "reflist", "hatnote", "noprint", "sidebar", "toc"}
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input",
@@ -55,12 +56,20 @@ class Element:
                     (NOISE | {"navigation", "note"}).intersection(roles))
 
 
+    @cached_property
+    def concealed(self):
+        """Hidden by the page itself. Browsers can still find and open "until-found" content."""
+        hidden = "hidden" in self.attrs and (
+            (self.attrs["hidden"] or "").strip().lower() != "until-found")
+        return hidden or (self.attrs.get("aria-hidden") or "").strip().lower() == "true"
+
+
 def is_noise(node):
     return node.noise
 
 
 def is_hidden(node):
-    return node.tag in HIDDEN or is_noise(node)
+    return node.tag in HIDDEN | CONTROLS or is_noise(node) or node.concealed
 
 
 class ArticleParser(HTMLParser):
