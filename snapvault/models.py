@@ -31,6 +31,12 @@ class FetchError(OSError):
     """A network fetch was refused or failed."""
 
 
+def is_text_type(content_type):
+    """Tell text formats from PDFs, images and other binary types; no header counts as text."""
+    kind = content_type.split(";")[0].strip().lower()
+    return not kind or kind.startswith("text/") or kind.endswith(("/xml", "+xml", "/json", "+json"))
+
+
 @dataclass
 class Note:
     title: str
@@ -66,7 +72,7 @@ def fetch_warning(exc):
                        "Redirect without a location", "Refusing to fetch a non-public address",
                        "Only HTTP(S) URLs with a host are allowed",
                        "URLs with credentials are not allowed", "Invalid URL port",
-                       "Invalid DNS address"}:
+                       "Invalid DNS address", "Unsupported content type"}:
             return f"fetch failed: {message.lower()}"
         return "fetch failed: request refused or unavailable"
     return "fetch failed: network error"
@@ -222,7 +228,7 @@ class Context:
             return bounded(lambda: self._get(url, **kwargs), self.total_timeout)
         return self._get(url, **kwargs)
 
-    def _get(self, url, **kwargs):
+    def _get(self, url, text_only=False, **kwargs):
         deadline = self.clock() + self.total_timeout
         params = kwargs.pop("params", None)
         origin = urlsplit(url)
@@ -273,6 +279,8 @@ class Context:
                 if 400 <= status <= 599:
                     raise requests.HTTPError(response=response)
                 response.raise_for_status()
+                if text_only and not is_text_type(headers.get("Content-Type") or ""):
+                    raise FetchError("Unsupported content type")
                 return self._read(response, headers, url, deadline)
             finally:
                 close = getattr(response, "close", None)
