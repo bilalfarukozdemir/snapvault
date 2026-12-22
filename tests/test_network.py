@@ -160,6 +160,35 @@ def test_more_than_five_redirects_fail(tmp_path):
     assert len(http.calls) == 6
 
 
+def test_international_host_names_are_sent_in_ascii(tmp_path):
+    http = Script(redirect("https://\u015fehir.example:8443/yol"), Resp())
+    result = Context(tmp_path, http).get("https://www.M\u00fcller.example/a?b=c")
+    assert [url for url, _ in http.calls] == [
+        "https://www.xn--mller-kva.example/a?b=c", "https://xn--ehir-45a.example:8443/yol",
+    ]
+    assert result.url == "https://xn--ehir-45a.example:8443/yol"
+
+
+def test_international_host_name_reaches_tls_and_host_header_in_ascii(tmp_path, monkeypatch):
+    sent = []
+
+    def send(self, request, **kwargs):
+        sent.append((self.hostname, request.headers["Host"]))
+        raise requests.ConnectionError("stop")
+
+    monkeypatch.setattr("snapvault.models.PinnedAdapter.send", send)
+    context = Context(tmp_path, resolver=resolver_for({"xn--mller-kva.example": ["93.184.216.34"]}))
+    with pytest.raises(requests.ConnectionError):
+        context.get("https://m\u00fcller.example/")
+    assert sent == [("xn--mller-kva.example", "xn--mller-kva.example")]
+
+
+def test_invalid_international_host_name_falls_back(tmp_path):
+    url = "https://\u0301\u0301.example/"
+    note, _ = extract({"kind": "url", "url": url}, Context(tmp_path, Script()))
+    assert note.warnings == ["fetch failed: DNS resolution failed"]
+
+
 def test_redirect_without_location_fails(tmp_path):
     with pytest.raises(FetchError):
         Context(tmp_path, Script(Resp(302))).get("https://example.org/")
@@ -208,6 +237,34 @@ def test_text_only_fake_response_is_size_checked(tmp_path):
         Context(tmp_path, Script(Plain()), max_bytes=10).get("https://example.org/")
 
 
+@pytest.mark.parametrize("content_type", ["application/pdf", "image/png", "video/mp4; x=y"])
+def test_binary_page_becomes_a_link_without_reading_the_body(tmp_path, content_type):
+    def chunks():
+        raise AssertionError("body must not be read")
+        yield
+
+    response = Resp(headers={"Content-Type": content_type}, chunks=chunks())
+    url = "https://example.org/files/report.pdf"
+    note, source = extract({"kind": "url", "url": url}, Context(tmp_path, Script(response)))
+    assert source == "article"
+    assert note.title == fallback_title(url)
+    assert render_blocks(note.blocks) == f"[Open article](<{url}>)"
+    assert note.warnings == ["fetch failed: unsupported content type"]
+    assert response.closed
+
+
+@pytest.mark.parametrize("content_type", [
+    None, "text/html", "Text/HTML; charset=utf-8", "text/plain", "application/xhtml+xml",
+    "application/xml", "application/json",
+])
+def test_text_pages_are_still_read(tmp_path, content_type):
+    headers = {"Content-Type": content_type} if content_type else {}
+    http = Script(Resp(headers=headers, chunks=(b"<p>Readable</p>",)))
+    note, _ = extract({"kind": "url", "url": "https://example.org/"}, Context(tmp_path, http))
+    assert render_blocks(note.blocks) == "Readable"
+    assert note.warnings == []
+
+
 def test_total_time_limit_applies_to_slow_streams(tmp_path):
     response = Resp(chunks=(b"a", b"b", b"c", b"d"))
     ctx = Context(tmp_path, Script(response), total_timeout=25, clock=Clock(10))
@@ -238,6 +295,31 @@ URLS = [
     ("https://x.com/example/status/123", "x"),
     ("https://example.org/story", "article"),
 ]
+
+
+@pytest.mark.parametrize("declaration", [
+    '<meta charset="iso-8859-9">',
+    "<META http-equiv='Content-Type' content='text/html; charset=windows-1254'>",
+])
+def test_charset_declared_in_the_page_is_used_without_a_header(tmp_path, declaration):
+    text = "\u0130stanbul \u015fehri \u0131\u015f\u0131\u011f\u0131"
+    page = f"<html><head>{declaration}<title>{text}</title></head><p>{text}</p>".encode("cp1254")
+    http = Script(Resp(headers={"Content-Type": "text/html"}, chunks=(page,)))
+    note, _ = extract({"kind": "url", "url": "https://example.org/"}, Context(tmp_path, http))
+    assert note.title == text
+    assert render_blocks(note.blocks) == text
+
+
+@pytest.mark.parametrize("content_type,body,expected", [
+    ("text/html; charset=utf-8", '<meta charset="iso-8859-9">\u015f', "\u015f"),
+    ("text/html", "<p>\u015f</p>", "\u015f"),
+    ("text/html", '<meta charset="utf-16">\u015f', "\u015f"),
+    ("text/html", '<meta charset="no-such-charset">\u015f', "\u015f"),
+    ("application/json", '"<meta charset=iso-8859-9>\u015f"', "\u015f"),
+])
+def test_header_and_utf8_win_over_an_unusable_declaration(tmp_path, content_type, body, expected):
+    http = Script(Resp(headers={"Content-Type": content_type}, chunks=(body.encode(),)))
+    assert expected in Context(tmp_path, http).get("https://example.org/").text
 
 
 @pytest.mark.parametrize("url,source", URLS)

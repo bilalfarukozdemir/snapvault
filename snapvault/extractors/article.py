@@ -1,3 +1,4 @@
+import re
 from collections import Counter
 from dataclasses import dataclass, field
 from functools import cached_property
@@ -163,6 +164,14 @@ def plain(node):
     return "".join(plain(child) for child in node.children)
 
 
+def image_text(node):
+    """Join the alt texts of the visible images inside node."""
+    if isinstance(node, str) or is_hidden(node):
+        return ""
+    alt = (node.attrs.get("alt") or "") if node.tag == "img" else ""
+    return " ".join(filter(None, [alt.strip(), *(image_text(child) for child in node.children)]))
+
+
 def inline(node, url):
     if isinstance(node, str):
         normalized = " ".join(node.split())
@@ -176,9 +185,15 @@ def inline(node, url):
     if node.tag == "br":
         return [LineBreak()]
     if node.tag == "a":
-        return [Link(plain(node), urljoin(url, node.attrs.get("href") or ""))]
+        if not (node.attrs.get("href") or "").strip():
+            # A named anchor such as <a id="notes"> is a position in the page, not a link.
+            return [item for child in node.children for item in inline(child, url)]
+        text = plain(node)
+        return [Link(text if text.strip() else image_text(node), urljoin(url, node.attrs["href"]))]
     if node.tag == "img":
         src = (node.attrs.get("src") or "").strip()
+        if "alt" in node.attrs and not (node.attrs["alt"] or "").strip():
+            return []  # An empty alt attribute marks a decorative image.
         return [Image(urljoin(url, src), node.attrs.get("alt") or "")] if src else []
     children = [item for child in node.children for item in inline(child, url)]
     if node.tag in {"em", "i"}:
@@ -193,6 +208,23 @@ def contains_blocks(node):
         node.tag in BLOCK_TAGS
         or any(contains_blocks(child) for child in node.children)
     )
+
+
+LANGUAGE_CLASS = re.compile(r"(?<!\S)(?:language|lang)-(\S+)")
+LANGUAGE_NAMES = {
+    "javascript": "js", "typescript": "ts", "shell": "sh", "py": "python", "yml": "yaml",
+    "c++": "cpp", "golang": "go", "rs": "rust", "kt": "kotlin",
+}
+
+
+def code_language(node):
+    """Read the language-* class that HTML recommends on <pre> or on the <code> inside it."""
+    for element in (node, *node.children):
+        if isinstance(element, Element) and element.tag in {"pre", "code"}:
+            match = LANGUAGE_CLASS.search((element.attrs.get("class") or "").lower())
+            if match:
+                return LANGUAGE_NAMES.get(match[1], match[1])
+    return ""
 
 
 def blocks(nodes, url):
@@ -215,7 +247,7 @@ def blocks(nodes, url):
             if tag in HEADINGS:
                 result.append(Heading(int(tag[1]), inline(node, url)))
             elif tag == "pre":
-                result.append(CodeBlock(plain(node)))
+                result.append(CodeBlock(plain(node).strip("\r\n"), code_language(node)))
             elif tag == "blockquote":
                 result.append(Quote(blocks(node.children, url)))
             elif tag in {"ul", "ol"}:
@@ -230,7 +262,25 @@ def blocks(nodes, url):
         else:
             pending.extend(inline(node, url))
     flush()
-    return result
+    return [block for block in result if has_content(block)]
+
+
+def has_text(inlines):
+    return any(
+        item.text.strip() if isinstance(item, Text)
+        else has_text(item.inlines) if isinstance(item, (Emphasis, Strong))
+        else not isinstance(item, LineBreak)
+        for item in inlines
+    )
+
+
+def has_content(block):
+    """Nested blocks are already filtered, so an empty container holds no blocks."""
+    if isinstance(block, (Paragraph, Heading)):
+        return has_text(block.inlines)
+    if isinstance(block, ListBlock):
+        return any(block.items)
+    return bool(block.blocks if isinstance(block, Quote) else block.text.strip())
 
 
 def matches(capture):
@@ -242,7 +292,7 @@ def extract(capture, ctx):
     fallback = [Paragraph([Link("Open article", url)])]
     title = fallback_title(url)
     try:
-        fetched = ctx.get(url)
+        fetched = ctx.get(url, text_only=True)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         return Note(title, fallback, warnings=[fetch_warning(exc)])
     try:
