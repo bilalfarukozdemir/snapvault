@@ -55,13 +55,11 @@ class Element:
         return bool(NOISE.intersection(classes) or
                     (NOISE | {"navigation", "note"}).intersection(roles))
 
-
     @cached_property
     def concealed(self):
         """Hidden by the page itself. Browsers can still find and open "until-found" content."""
-        hidden = "hidden" in self.attrs and (
+        return "hidden" in self.attrs and (
             (self.attrs["hidden"] or "").strip().lower() != "until-found")
-        return hidden or (self.attrs.get("aria-hidden") or "").strip().lower() == "true"
 
 
 def is_noise(node):
