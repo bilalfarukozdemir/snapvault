@@ -113,6 +113,14 @@ def test_empty_template_fields_leave_no_blank_lines(repo):
                     "![image.png](<attachments/b1b2c3d4/image.png>)\n")
 
 
+@pytest.mark.parametrize("extra", [{"note": "   "}, {"text": " \n "}])
+def test_whitespace_only_content_is_still_processed(repo, extra):
+    capture(repo, extra=extra)
+    assert process(repo) == 0
+    note, = (repo / "notes").glob("*.md")
+    assert "\n\n\n" not in body_of(note.read_text()).strip("\n")
+
+
 def test_filled_template_fields_keep_their_layout(repo):
     capture(repo)
     assert process(repo) == 0

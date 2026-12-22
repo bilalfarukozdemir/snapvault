@@ -285,16 +285,15 @@ def render(template, capture, note, source, links, embed_remote_images=False):
     raw["obsidian_url_field"] = values["obsidian_url_field"]
     raw["obsidian_attachments_field"] = values["obsidian_attachments_field"]
 
+    fields = set(re.findall(r"\{\{(\w+)\}\}", template))
     # Leave no run of blank lines behind for fields that have nothing to show.
     for pattern in (LAST_FIELD_LINE, FIELD_LINE):
         template = pattern.sub(
             lambda match: "" if values.get(match[1]) == "" else match[0], template
         )
-    fields = set()
 
     def replace(match):
         name = match[1]
-        fields.add(name)
         if name.endswith("_yaml"):
             return yaml_value(clean_metadata(raw[name[:-5]]))
         return str(values[name])
