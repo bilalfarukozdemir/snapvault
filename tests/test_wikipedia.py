@@ -9,6 +9,7 @@ from snapvault.render import render_blocks
 
 URL = "https://en.wikipedia.org/wiki/Sample_article"
 FIXTURE = Path(__file__).parent / "fixtures" / "wikipedia_api.json"
+TURKISH = Path(__file__).parent / "fixtures" / "wikipedia_api_tr.json"
 
 
 class Response:
@@ -60,6 +61,51 @@ def test_introduction(tmp_path, url):
     assert note.warnings == []
 
 
+@pytest.mark.parametrize("host,edition", [
+    ("tr.wikipedia.org", "tr"), ("tr.m.wikipedia.org", "tr"), ("arz.wikipedia.org", "arz"),
+    ("simple.wikipedia.org", "simple"), ("zh-min-nan.m.wikipedia.org", "zh-min-nan"),
+])
+def test_other_languages_use_their_own_api(tmp_path, host, edition):
+    http = HTTP(TURKISH.read_text(encoding="utf-8"))
+    url = f"https://{host}/wiki/%C3%96rnek_madde"
+    note, source = extract({"kind": "url", "url": url}, Context(tmp_path, http))
+    assert source == "wikipedia"
+    (address, params), = http.calls
+    assert address == f"https://{edition}.wikipedia.org/w/api.php"
+    assert params["titles"] == "\u00d6rnek madde"
+    assert note.title == "\u00d6rnek madde"
+    assert render_blocks(note.blocks) == "\u0130lk paragraf.\n\n\u0130kinci paragraf."
+    assert note.warnings == []
+
+
+class PageHTTP(HTTP):
+    """Fake client: serves one body for the API and another for the page itself."""
+
+    def __init__(self, result, page):
+        super().__init__(result)
+        self.page = page
+
+    def get(self, url, **kwargs):
+        response = super().get(url, **kwargs)
+        return response if url.endswith("/w/api.php") else Response(self.page)
+
+
+@pytest.mark.parametrize("page", [
+    '{"ns": 14, "title": "Kategori:X", "extract": "Category introduction."}',
+    '{"ns": 14, "title": "Kategori:X", "missing": true}',
+    '{"ns": -1, "title": "\u00d6zel:X", "special": true}',
+])
+def test_translated_namespaces_use_generic_extraction(tmp_path, page):
+    url = "https://tr.wikipedia.org/wiki/Kategori:X"
+    html = "<head><title>Page title</title></head><body><p>Page text.</p></body>"
+    http = PageHTTP(f'{{"query": {{"pages": [{page}]}}}}', html)
+    note, _ = extract({"kind": "url", "url": url}, Context(tmp_path, http))
+    assert [address for address, _ in http.calls] == ["https://tr.wikipedia.org/w/api.php", url]
+    assert note.title == "Page title"
+    assert "Page text." in render_blocks(note.blocks)
+    assert "Category introduction." not in render_blocks(note.blocks)
+
+
 @pytest.mark.parametrize("path,title", [
     ("AC/DC", "AC/DC"), ("Caf%C3%A9", "Caf\u00e9"), ("2001:_A_Space_Odyssey", "2001: A Space Odyssey"),
 ])
@@ -71,7 +117,11 @@ def test_article_titles(path, title):
     "https://en.wikipedia.org/", "https://en.wikipedia.org/wiki/",
     "https://en.wikipedia.org/w/index.php?title=Sample", "https://en.wikipedia.org/wiki/Special:Random",
     "https://en.wikipedia.org/wiki/File:Sample.png", "https://en.wikipedia.org/wiki/User_talk:Example",
-    "https://en.wikipedia.org/wiki/A%7CB", "https://tr.wikipedia.org/wiki/Sample",
+    "https://en.wikipedia.org/wiki/A%7CB", "https://tr.wikipedia.org/wiki/Special:Random",
+    "https://www.wikipedia.org/wiki/Sample", "https://m.wikipedia.org/wiki/Sample",
+    "https://test.wikipedia.org/wiki/Sample", "https://wikipedia.org/wiki/Sample",
+    "https://tr.x.wikipedia.org/wiki/Sample", "https://tr.wikipedia.org.example.org/wiki/Sample",
+    "https://tr.wiktionary.org/wiki/Sample",
 ])
 def test_other_pages_use_generic_extraction(url):
     assert not wikipedia.matches({"kind": "url", "url": url})
