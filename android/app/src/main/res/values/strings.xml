@@ -105,11 +105,13 @@
     <string name="token_create_new">Create a new token</string>
     <string name="token_no_browser">No browser found. Open github.com/settings/personal-access-tokens/new yourself.</string>
     <string name="settings_token_github">Signed in with GitHub. Paste a token here only to replace the sign-in.</string>
+    <string name="settings_token_expired">The GitHub sign-in has expired. Sign in again above, or paste a token here instead.</string>
+    <string name="settings_token_not_saved">The token could not be saved on this phone. Nothing was changed; try again.</string>
 
     <!-- Sign in with GitHub -->
     <string name="signin_title">GitHub account</string>
     <string name="signin_hint">Sign in once. snapvault gets a short-lived token and renews it by itself. You can still paste a token below instead.</string>
-    <string name="signin_hint_manual">A pasted token is saved. Signing in replaces it with a GitHub sign-in that renews itself.</string>
+    <string name="signin_hint_manual">A pasted token is saved. A GitHub sign-in renews itself; it replaces the token once it can reach your repository.</string>
     <string name="signin_button">Sign in with GitHub</string>
     <string name="signin_starting">Contacting GitHub…</string>
     <string name="signin_code_title">Enter this code on GitHub</string>
@@ -123,6 +125,7 @@
     <string name="signin_err_expired">The code expired. Sign in again.</string>
     <string name="signin_err_network">Could not reach GitHub: %1$s</string>
     <string name="signin_err_rejected">GitHub refused the sign-in: %1$s</string>
+    <string name="signin_err_not_stored">The GitHub sign-in could not be saved on this phone. Try again.</string>
     <string name="signed_in_title">Signed in with GitHub</string>
     <string name="signed_in_body">snapvault renews the token by itself. Signing out only removes it from this phone; queued captures stay.</string>
     <string name="signed_in_expired">The GitHub sign-in has expired. Sign in again; queued captures are kept and go out afterwards.</string>
@@ -135,7 +138,9 @@
     <string name="repo_none_installed">The snapvault GitHub App is not installed yet. Install it and select your snapvault repository.</string>
     <string name="repo_none_repos">The app is installed but has no repository. Add your snapvault repository on GitHub.</string>
     <string name="repo_list_failed">Could not load the repositories: %1$s</string>
-    <string name="install_no_browser">No browser found. Open github.com/apps yourself.</string>
+    <string name="repo_no_access">The GitHub sign-in cannot write to %1$s yet, so queued captures were not started. Add this repository on GitHub and come back, or choose another one.</string>
+    <string name="repo_no_access_token_kept">The GitHub sign-in cannot write to %1$s yet. Your pasted token stays in use until it can. Add this repository on GitHub and come back, or choose another one.</string>
+    <string name="install_no_browser">No browser found. Open %1$s yourself.</string>
 
     <string name="how_title">How it works</string>
     <string name="how_flow">A share is queued and uploaded in the background to inbox/ in your repository: attachments first, then capture.json, and an empty READY file last. The GitHub Action does the rest.</string>
@@ -184,6 +189,7 @@
     <!-- Upload errors -->
     <string name="err_bad_token">GitHub rejected the token (401). Create a new fine-grained token and paste it in Settings.</string>
     <string name="err_bad_token_signin">GitHub rejected the sign-in or token (401). Sign in again in Settings, or paste a new fine-grained token. Queued captures are kept.</string>
+    <string name="err_signin_refused">GitHub refused to renew the sign-in: %1$s. Sign out in Settings and sign in again, or paste a token. Queued captures are kept.</string>
     <string name="err_forbidden">The token is not allowed to write to this repository (403). It needs Contents: Read and write.</string>
     <string name="err_not_found">Repository or branch not found (404), or the token cannot access it. Check Settings.</string>
     <string name="err_too_large">A file is over the size limit and could not be shrunk: %1$s</string>

@@ -125,6 +125,8 @@ repositories you select. Pasting a token keeps working exactly as before.
 - Choose your repository from the list of repositories the app is installed on. The branch becomes
   the repository's default branch. If the app is not installed yet, use **Add or manage on GitHub**
   and come back.
+- If you already use a pasted token, it stays in use until the sign-in can reach your saved
+  repository. Settings tells you when that access is missing.
 - **Sign out** only removes the login from this phone. The queue is not touched; revoke the app on
   GitHub if you want to end its access there too.
 

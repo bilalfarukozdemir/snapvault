@@ -15,6 +15,9 @@ sealed interface Reply {
 
     /** DNS failure, timeout, connection reset, … — nothing reached the server or no answer came back. */
     data class NetworkError(val message: String) : Reply
+
+    /** The request was not sent: GitHub definitively refuses to renew the sign-in (not an expired login). */
+    data class SignInRefused(val detail: String) : Reply
 }
 
 /**

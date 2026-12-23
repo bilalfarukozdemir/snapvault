@@ -18,25 +18,27 @@ data class DeviceCode(
 internal object OAuthReply {
 
     sealed interface Parsed {
-        /** A JSON object came back (HTTP status does not matter: GitHub reports errors with 200 too). */
+        /** A JSON object with an OAuth `error` (whatever the HTTP status: GitHub uses 200 too) or a 2xx one. */
         class Fields(val map: Map<String, Any?>) : Parsed
 
-        /** Nothing usable: network failure, 5xx, or an answer that is not JSON. Worth trying again. */
+        /** Nothing usable: network failure, 5xx, rate limit, or a 2xx that is not JSON. Worth trying again. */
         class Transient(val detail: String) : Parsed
 
-        /** A 4xx without a JSON error body. */
+        /** A 4xx without an OAuth `error`. */
         class Rejected(val detail: String) : Parsed
     }
 
     fun parse(reply: Reply): Parsed = when (reply) {
         is Reply.NetworkError -> Parsed.Transient(Redact.scrub(reply.message).take(MAX_DETAIL))
+        is Reply.SignInRefused -> Parsed.Rejected(Redact.scrub(reply.detail).take(MAX_DETAIL))
         is Reply.Http -> {
             @Suppress("UNCHECKED_CAST")
             val map = runCatching { Json.parse(reply.body) as? Map<String, Any?> }.getOrNull()
             when {
-                map != null -> Parsed.Fields(map)
-                reply.code in 500..599 || reply.code == 408 || reply.code == 429 -> Parsed.Transient("HTTP ${reply.code}")
-                reply.code in 200..299 -> Parsed.Transient("unreadable answer")
+                map != null && error(map) != null -> Parsed.Fields(map)
+                reply.code in 500..599 || reply.code == 408 || reply.code == 429 || reply.rateLimited ->
+                    Parsed.Transient("HTTP ${reply.code}")
+                reply.code in 200..299 -> if (map != null) Parsed.Fields(map) else Parsed.Transient("unreadable answer")
                 else -> Parsed.Rejected("HTTP ${reply.code}")
             }
         }
@@ -92,6 +94,9 @@ class DeviceFlow(
 
         /** Anything else GitHub refuses (wrong client id, malformed request, …). */
         REJECTED,
+
+        /** GitHub approved, but the login could not be written on this phone. */
+        NOT_STORED,
     }
 
     sealed interface Start {

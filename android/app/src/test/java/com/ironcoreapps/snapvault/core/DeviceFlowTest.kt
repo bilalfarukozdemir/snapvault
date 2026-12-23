@@ -113,6 +113,13 @@ class DeviceFlowTest {
         assertTrue(pollWith(Reply.Http(502, "bad gateway")) is DeviceFlow.Poll.Transient)
         assertTrue(pollWith(Reply.Http(200, "<html>")) is DeviceFlow.Poll.Transient)
         assertTrue(pollWith(Reply.Http(404, "<html>")) is DeviceFlow.Poll.Failed)
+        // The same codes with a JSON body that is not an OAuth error.
+        for (code in listOf(408, 429, 500, 503)) {
+            assertTrue(pollWith(Reply.Http(code, "{\"message\":\"try later\"}")) is DeviceFlow.Poll.Transient)
+        }
+        assertTrue(pollWith(Reply.Http(404, "{\"message\":\"Not Found\"}")) is DeviceFlow.Poll.Failed)
+        // An OAuth error counts whatever the status is.
+        assertTrue(pollWith(Reply.Http(503, "{\"error\":\"access_denied\"}")) is DeviceFlow.Poll.Failed)
     }
 
     @Test

@@ -12,6 +12,9 @@ enum class FailureKind(
     BAD_TOKEN(configLevel = true),
     FORBIDDEN(configLevel = true),
     NOT_FOUND(configLevel = true),
+
+    /** GitHub refuses to renew the sign-in for a reason that waiting does not fix (e.g. wrong client id). */
+    SIGNIN_REFUSED(configLevel = true),
     TOO_LARGE,
     REJECTED,
     PREPARE_FAILED,

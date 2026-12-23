@@ -15,6 +15,7 @@ import com.ironcoreapps.snapvault.data.FailureKind
  *   handed out.
  * - Network trouble and 5xx are [Result.Transient]: nothing is deleted, the caller retries later.
  * - Only GitHub's definite `bad_refresh_token` makes [Result.LoginRequired]; the record is kept (flagged).
+ * - Any other definite refusal (wrong client id, …) is [Result.Refused]: retrying cannot help, the record stays.
  * - A pasted token is returned as is and is never renewed.
  */
 class TokenBroker(
@@ -33,6 +34,7 @@ class TokenBroker(
         object NoCredentials : Result
         object LoginRequired : Result
         data class Transient(val detail: String) : Result
+        data class Refused(val detail: String) : Result
     }
 
     /** The token to use right now; renews first when it expires within [MARGIN_SECONDS]. */
@@ -72,13 +74,14 @@ class TokenBroker(
         )
         return when (val parsed = OAuthReply.parse(reply)) {
             is OAuthReply.Parsed.Transient -> Result.Transient("renewing the GitHub sign-in: ${parsed.detail}")
-            is OAuthReply.Parsed.Rejected -> Result.Transient("renewing the GitHub sign-in: ${parsed.detail}")
+            is OAuthReply.Parsed.Rejected -> Result.Refused(parsed.detail)
             is OAuthReply.Parsed.Fields -> {
                 val fields = parsed.map
                 val error = OAuthReply.error(fields)
                 when {
                     error == "bad_refresh_token" -> markLoginRequired(c)
-                    error != null -> Result.Transient("renewing the GitHub sign-in: ${OAuthReply.describe(fields, refresh, c.access)}")
+                    error in TEMPORARY_ERRORS -> Result.Transient("renewing the GitHub sign-in: $error")
+                    error != null -> Result.Refused(OAuthReply.describe(fields, refresh, c.access))
                     else -> {
                         val renewed = OAuthReply.credentials(fields, now(), keepRefresh = refresh)
                             ?: return Result.Transient("renewing the GitHub sign-in: unexpected answer")
@@ -91,17 +94,16 @@ class TokenBroker(
 
     /** Saves [renewed] only if the record is still the one it was made from (no login/logout in between). */
     private fun saveRenewed(old: Credentials, renewed: Credentials, force: Boolean, rejected: String?, depth: Int): Result {
-        val stored = store.load()
-        if (stored != old) return resolve(force, rejected, depth + 1) // signed in again or out meanwhile: start over
-        if (!store.save(renewed) && !store.save(renewed)) {
+        return when (store.replaceIf(old, renewed)) {
+            Replaced.DONE -> ready(renewed)
+            Replaced.CHANGED -> resolve(force, rejected, depth + 1) // signed in again or out meanwhile: start over
             // The old refresh token is already spent; the next renewal will say so and ask for a new login.
-            return Result.Transient("could not store the renewed GitHub sign-in")
+            Replaced.NOT_WRITTEN -> Result.Transient("could not store the renewed GitHub sign-in")
         }
-        return ready(renewed)
     }
 
     private fun markLoginRequired(c: Credentials): Result {
-        if (store.load() == c) store.save(c.copy(needsLogin = true))
+        store.replaceIf(c, c.copy(needsLogin = true))
         return Result.LoginRequired
     }
 
@@ -109,6 +111,9 @@ class TokenBroker(
         /** Renew this long before the stated expiry: a big upload must not start with a token about to die. */
         const val MARGIN_SECONDS = 300L
         private const val MAX_DEPTH = 2
+
+        /** OAuth errors that pass by themselves; every other one needs the user. */
+        private val TEMPORARY_ERRORS = setOf("server_error", "temporarily_unavailable", "slow_down")
 
         /** One lock for the whole process; every [TokenBroker] instance shares it. */
         private val LOCK = Any()
@@ -127,6 +132,7 @@ class TokenSession(private val broker: TokenBroker) {
             TokenBroker.Result.NoCredentials -> return LOGIN_REQUIRED
             TokenBroker.Result.LoginRequired -> return LOGIN_REQUIRED
             is TokenBroker.Result.Transient -> return Reply.NetworkError(result.detail)
+            is TokenBroker.Result.Refused -> return Reply.SignInRefused(result.detail)
         }
         val reply = request(first.value)
         if (!first.refreshable || reply !is Reply.Http || reply.code != 401) return reply
@@ -135,6 +141,7 @@ class TokenSession(private val broker: TokenBroker) {
             TokenBroker.Result.NoCredentials -> reply
             TokenBroker.Result.LoginRequired -> LOGIN_REQUIRED
             is TokenBroker.Result.Transient -> Reply.NetworkError(again.detail)
+            is TokenBroker.Result.Refused -> Reply.SignInRefused(again.detail)
         }
     }
 
@@ -178,6 +185,23 @@ class AuthorizedTransport(
 
 /** One repository the signed-in user may send captures to. */
 data class RepoChoice(val fullName: String, val defaultBranch: String, val isPrivate: Boolean)
+
+/** Whether the GitHub login can send to the saved repository, judged by the list of its repositories. */
+enum class RepoAccess {
+    /** No repository saved, or the list is not known (loading, failed). */
+    UNKNOWN,
+    GRANTED,
+    MISSING;
+
+    companion object {
+        /** [choices] is null while the list is not known; empty when the app reaches no repository. */
+        fun of(savedRepository: String, choices: List<RepoChoice>?): RepoAccess {
+            val (owner, repo) = RepoSpec.parse(savedRepository) ?: return UNKNOWN
+            if (choices == null) return UNKNOWN
+            return if (choices.any { it.fullName.equals("$owner/$repo", ignoreCase = true) }) GRANTED else MISSING
+        }
+    }
+}
 
 /** Lists the repositories of the GitHub App's installations (the step after signing in). */
 object RepoPicker {

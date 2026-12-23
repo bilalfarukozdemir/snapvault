@@ -2,6 +2,7 @@ package com.ironcoreapps.snapvault.data
 
 import com.ironcoreapps.snapvault.core.CredentialKind
 import com.ironcoreapps.snapvault.core.Credentials
+import com.ironcoreapps.snapvault.core.Replaced
 import java.util.Base64
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -122,6 +123,115 @@ class CredentialVaultTest {
         vault.saveManual("github_pat_replaces0123456789")
         assertEquals(CredentialKind.MANUAL, vault.load()?.kind)
         assertNull(vault.load()?.refresh)
+    }
+
+    // --- a login waiting next to a pasted token ---
+
+    private val pasted = Credentials(CredentialKind.MANUAL, "github_pat_working0123456789")
+
+    private fun waiting() {
+        vault.saveManual(pasted.access)
+        assertTrue(vault.saveLogin(login, keepManual = true))
+    }
+
+    @Test
+    fun thePastedTokenStaysInUseUntilTheLoginIsPromoted() {
+        waiting()
+        assertEquals(pasted, vault.load())
+        assertEquals(login, vault.loadPending())
+        assertEquals("the repository list uses the login", login, vault.logins.load())
+
+        assertTrue(vault.promote())
+        assertEquals(login, vault.load())
+        assertNull(vault.loadPending())
+        assertEquals("one commit: no moment with both or neither", setOf(CredentialVault.KEY) to setOf(CredentialVault.PENDING_KEY, TokenVault.KEY), store.commits.last())
+    }
+
+    @Test
+    fun aLegacyPastedTokenIsKeptToo() {
+        TokenVault(store, cipher).save("github_pat_legacy0123456789")
+        vault.saveLogin(login, keepManual = true)
+        assertEquals("github_pat_legacy0123456789", vault.load()?.access)
+        vault.promote()
+        assertEquals(setOf(CredentialVault.KEY), store.values.keys)
+        assertEquals(login, vault.load())
+    }
+
+    @Test
+    fun withoutAPastedTokenTheLoginIsUsedAtOnce() {
+        vault.saveLogin(login, keepManual = true)
+        assertEquals(login, vault.load())
+        assertNull(vault.loadPending())
+
+        vault.saveManual(pasted.access)
+        vault.saveLogin(login, keepManual = false) // no repository chosen: the token has no use
+        assertEquals(login, vault.load())
+    }
+
+    @Test
+    fun aFailedPromotionKeepsBoth() {
+        waiting()
+        store.failCommits = 1
+        assertFalse(vault.promote())
+        assertEquals(pasted, vault.load())
+        assertEquals(login, vault.loadPending())
+    }
+
+    @Test
+    fun aDeadLoginDoesNotReplaceThePastedToken() {
+        waiting()
+        assertEquals(Replaced.DONE, vault.logins.replaceIf(login, login.copy(needsLogin = true)))
+        assertFalse(vault.promote())
+        assertEquals(pasted, vault.load())
+    }
+
+    @Test
+    fun signingOutNeverRemovesAPastedToken() {
+        waiting()
+        vault.signOut()
+        vault.signOut() // tapped twice
+        assertEquals(pasted, vault.load())
+        assertNull(vault.loadPending())
+
+        vault.saveLogin(login, keepManual = false)
+        vault.signOut()
+        assertNull(vault.load())
+        assertTrue(store.values.isEmpty())
+    }
+
+    @Test
+    fun aNewPastedTokenDropsTheWaitingLogin() {
+        waiting()
+        vault.saveManual("github_pat_newer0123456789")
+        assertNull(vault.loadPending())
+        assertEquals("github_pat_newer0123456789", vault.load()?.access)
+    }
+
+    // --- replaceIf ---
+
+    @Test
+    fun aRenewalFollowsALoginThatWasPromotedMeanwhile() {
+        waiting()
+        val renewed = login.copy(access = "ghu_RENEWED0123456789abcdef")
+        assertEquals(Replaced.DONE, vault.logins.replaceIf(login, renewed))
+        assertEquals("written where it waits", pasted, vault.load())
+        vault.promote()
+        val again = renewed.copy(access = "ghu_RENEWEDAGAIN0123456789")
+        assertEquals(Replaced.DONE, vault.logins.replaceIf(renewed, again))
+        assertEquals(again, vault.load())
+        assertNull(vault.loadPending())
+    }
+
+    @Test
+    fun replaceIfWritesNothingWhenTheRecordChangedAndTriesAFailedWriteTwice() {
+        assertEquals(Replaced.CHANGED, vault.replaceIf(login, login.copy(needsLogin = true)))
+        assertNull(vault.load())
+        vault.save(login)
+        store.failCommits = 1
+        assertEquals(Replaced.DONE, vault.replaceIf(login, login.copy(expiresAt = 5)))
+        store.failCommits = 2
+        assertEquals(Replaced.NOT_WRITTEN, vault.replaceIf(login.copy(expiresAt = 5), login))
+        assertEquals(login.copy(expiresAt = 5), vault.load())
     }
 
     @Test

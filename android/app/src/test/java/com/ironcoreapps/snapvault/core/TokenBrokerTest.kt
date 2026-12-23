@@ -31,6 +31,12 @@ private class MemoryCredentials(
         return true
     }
 
+    @Synchronized override fun replaceIf(old: Credentials, new: Credentials): Replaced = when {
+        value != old -> Replaced.CHANGED
+        save(new) -> Replaced.DONE
+        else -> Replaced.NOT_WRITTEN
+    }
+
     @Synchronized override fun clear() { value = null }
 }
 
@@ -146,25 +152,16 @@ class TokenBrokerTest {
     fun ifTheNewPairCannotBeSavedItIsNotUsed() {
         transport.oauthHandler = { _, _, _ -> grant() }
         store.value = github(expiresAt = clock - 1)
-        store.failSaves = 2 // the retry fails too
+        store.failSaves = 1
         val result = broker.current()
         assertTrue(result is TokenBroker.Result.Transient)
         assertEquals(oldAccess, store.value?.access)
 
         // Through the session the request is not sent at all; the queue sees a network-style retry.
-        store.failSaves = 2
+        store.failSaves = 1
         val reply = AuthorizedTransport(transport, session).getRepository(TEST_CONFIG)
         assertTrue(reply is Reply.NetworkError)
         assertTrue(transport.seenTokens.none { it == newAccess })
-    }
-
-    @Test
-    fun aSecondSaveAttemptRescuesAFailedFirstOne() {
-        transport.oauthHandler = { _, _, _ -> grant() }
-        store.value = github(expiresAt = clock - 1)
-        store.failSaves = 1
-        assertEquals(newAccess, token(broker.current()))
-        assertEquals(newAccess, store.value?.access)
     }
 
     // --- one renewal for everybody ---
@@ -222,11 +219,25 @@ class TokenBrokerTest {
     }
 
     @Test
-    fun anUnknownOAuthErrorIsTransientToo() {
+    fun aDefiniteRefusalIsNotANetworkProblemAndKeepsTheLogin() {
         store.value = github(expiresAt = clock - 1)
-        transport.oauthHandler = { _, _, _ -> error("incorrect_client_credentials") }
-        assertTrue(broker.current() is TokenBroker.Result.Transient)
-        assertFalse(store.value!!.needsLogin)
+        for (reply in listOf(error("incorrect_client_credentials"), Reply.Http(404, "<html>"), Reply.Http(404, "{\"message\":\"Not Found\"}"))) {
+            transport.oauthHandler = { _, _, _ -> reply }
+            assertTrue(broker.current() is TokenBroker.Result.Refused)
+            val outcome = ErrorClassifier.classify(AuthorizedTransport(transport, session).getRepository(TEST_CONFIG))
+            assertEquals(FailureKind.SIGNIN_REFUSED, (outcome as Outcome.Fatal).kind)
+            assertEquals(github(expiresAt = clock - 1), store.value)
+        }
+        assertTrue("no repository request was sent", transport.seenTokens.isEmpty())
+    }
+
+    @Test
+    fun temporaryOAuthErrorsAndRateLimitsAreTransient() {
+        store.value = github(expiresAt = clock - 1)
+        for (reply in listOf(error("temporarily_unavailable"), Reply.Http(403, "{\"message\":\"rate limit\"}", rateLimited = true))) {
+            transport.oauthHandler = { _, _, _ -> reply }
+            assertTrue(broker.current() is TokenBroker.Result.Transient)
+        }
     }
 
     @Test
@@ -382,7 +393,7 @@ class TokenBrokerTest {
         // An error text from GitHub that echoes the tokens is scrubbed on the way out.
         store.value = github(expiresAt = clock - 1)
         transport.oauthHandler = { _, _, _ -> error("weird", "token $oldAccess refresh $oldRefresh") }
-        val detail = (broker.current() as TokenBroker.Result.Transient).detail
+        val detail = (broker.current() as TokenBroker.Result.Refused).detail
         assertFalse(detail, detail.contains(oldAccess) || detail.contains(oldRefresh))
         assertFalse(Redact.scrub("x $newAccess y $newRefresh z").contains("NEW"))
     }
@@ -464,6 +475,16 @@ class RepoPickerTest {
         assertEquals(FailureKind.NETWORK, (RepoPicker.load(session, transport) as RepoPicker.Result.Failed).kind)
         transport.installationsHandler = { Reply.Http(200, "[]") }
         assertNotNull((RepoPicker.load(session, transport) as RepoPicker.Result.Failed).detail)
+    }
+
+    @Test
+    fun accessToTheSavedRepositoryIsReadFromTheList() {
+        val list = listOf(RepoChoice("Octo/Vault", "main", true))
+        assertEquals(RepoAccess.GRANTED, RepoAccess.of("octo/vault", list))
+        assertEquals(RepoAccess.MISSING, RepoAccess.of("octo/other", list))
+        assertEquals("the app is not installed", RepoAccess.MISSING, RepoAccess.of("octo/vault", emptyList()))
+        assertEquals("loading or failed", RepoAccess.UNKNOWN, RepoAccess.of("octo/vault", null))
+        assertEquals("nothing saved yet", RepoAccess.UNKNOWN, RepoAccess.of("", list))
     }
 
     @Test

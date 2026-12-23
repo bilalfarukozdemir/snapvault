@@ -60,7 +60,6 @@ class MainActivity : ComponentActivity() {
     private var loading by mutableStateOf(true)
     private var settingsOpen by mutableStateOf(false)
     private var detailKey by mutableStateOf<String?>(null)
-    private var configured by mutableStateOf(false)
     private var testing by mutableStateOf(false)
     private var settingsMessage by mutableStateOf<UiMessage?>(null)
     private var outdated by mutableStateOf<OutdatedParts?>(null)
@@ -91,7 +90,6 @@ class MainActivity : ComponentActivity() {
         noteDraft = ViewModelProvider(this)[NoteDraft::class.java]
         signIn = ViewModelProvider(this)[SignInModel::class.java]
         settings = Settings(applicationContext)
-        configured = settings.isConfigured
         checkUpdates = settings.checkUpdates
         lookForUpdates()
         UploadNotification.ensureChannel(applicationContext)
@@ -142,11 +140,8 @@ class MainActivity : ComponentActivity() {
                             lifecycleScope.launch { checkProcessing() }
                         },
                         sendNow = ::sendNow,
-                        openSettings = {
-                            settingsMessage = null
-                            settingsOpen = true
-                        },
-                        configured = configured,
+                        openSettings = ::openSettings,
+                        configured = signIn.configured,
                         retry = ::retry,
                         busy = records.any { it.status == Status.SENDING },
                         newNote = { noteDraft.show() },
@@ -170,7 +165,12 @@ class MainActivity : ComponentActivity() {
         // login (a token refresh in the background may have found it dead).
         signIn.reload()
         signIn.resumed()
-        configured = settings.isConfigured
+    }
+
+    private fun openSettings() {
+        settingsMessage = null
+        signIn.settingsOpened()
+        settingsOpen = true
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -279,10 +279,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun sendNow() {
-        if (!configured) {
+        if (!signIn.configured) {
             Toast.makeText(this, R.string.toast_configure_first, Toast.LENGTH_LONG).show()
-            settingsMessage = null
-            settingsOpen = true
+            openSettings()
             return
         }
         lifecycleScope.launch {
@@ -304,6 +303,9 @@ class MainActivity : ComponentActivity() {
             spec == null -> UiMessage(getString(R.string.settings_invalid_repo), false)
             !RepoSpec.isValidBranch(branchName) -> UiMessage(getString(R.string.settings_invalid_branch), false)
             typedToken.isEmpty() && settings.token.isEmpty() -> UiMessage(getString(R.string.settings_need_token), false)
+            // The token goes first: if it cannot be written nothing else changes and the form stays open.
+            typedToken.isNotEmpty() && !settings.saveToken(typedToken) ->
+                UiMessage(getString(R.string.settings_token_not_saved), false)
             else -> null
         }
         if (settingsMessage != null || spec == null) return
@@ -312,8 +314,7 @@ class MainActivity : ComponentActivity() {
         settings.repository = "${spec.first}/${spec.second}"
         settings.branch = branchName
         settings.maxFileMb = maxFileMb
-        if (typedToken.isNotEmpty()) settings.token = typedToken
-        configured = settings.isConfigured
+        signIn.useLogin()
         if (typedToken.isNotEmpty() || before != settings.repository to settings.branch) {
             settings.lastUpdateCheck = 0
         }
@@ -334,9 +335,10 @@ class MainActivity : ComponentActivity() {
         val before = settings.repository to settings.branch
         settings.repository = fullName
         settings.branch = defaultBranch
-        configured = settings.isConfigured
+        val ready = signIn.useLogin()
         if (before != settings.repository to settings.branch) settings.lastUpdateCheck = 0
         lookForUpdates()
+        if (!ready) return // the login could not take over (the card says so); the pasted token may not reach this one
         lifecycleScope.launch {
             withContext(Dispatchers.IO) {
                 QueueStore(applicationContext).requeueConfigErrors()

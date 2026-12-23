@@ -38,6 +38,23 @@ interface CredentialStore {
     /** Replaces the record in one atomic write; false when the write did not go through. */
     fun save(credentials: Credentials): Boolean
 
+    /**
+     * Writes [new] only if [old] is still what is stored, as one step that no other write can get into.
+     * A renewal uses it so that it never undoes a sign-out or a new login.
+     */
+    fun replaceIf(old: Credentials, new: Credentials): Replaced
+
     /** Removes the record (and any legacy token). */
     fun clear()
+}
+
+/** What became of a [CredentialStore.replaceIf]. */
+enum class Replaced {
+    DONE,
+
+    /** Another record (or none) is stored by now; nothing was written. */
+    CHANGED,
+
+    /** The write itself failed; the old record is still there. */
+    NOT_WRITTEN,
 }

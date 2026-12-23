@@ -8,11 +8,13 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ironcoreapps.snapvault.core.DeviceFlow
-import com.ironcoreapps.snapvault.core.GitHubAppLinks
 import com.ironcoreapps.snapvault.core.LOG_TAG
 import com.ironcoreapps.snapvault.core.OkHttpGitHubTransport
+import com.ironcoreapps.snapvault.core.RepoAccess
 import com.ironcoreapps.snapvault.core.RepoChoice
 import com.ironcoreapps.snapvault.core.RepoPicker
+import com.ironcoreapps.snapvault.core.SignInFlow
+import com.ironcoreapps.snapvault.core.SignInState
 import com.ironcoreapps.snapvault.core.UploadWorker
 import com.ironcoreapps.snapvault.data.CredentialStatus
 import com.ironcoreapps.snapvault.data.FailureKind
@@ -21,19 +23,9 @@ import com.ironcoreapps.snapvault.data.QueueStore
 import com.ironcoreapps.snapvault.data.Settings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-/** Where "Sign in with GitHub" stands. Nothing secret lives here: the device code stays in [SignInModel]. */
-sealed interface SignInState {
-    object Idle : SignInState
-    object Starting : SignInState
-
-    /** The user has to type [userCode] at [verificationUri]. */
-    data class Waiting(val userCode: String, val verificationUri: String) : SignInState
-    data class Failed(val problem: DeviceFlow.Problem, val detail: String) : SignInState
-}
 
 sealed interface RepoListState {
     object None : RepoListState
@@ -45,11 +37,14 @@ sealed interface RepoListState {
 }
 
 /**
- * The sign-in flow and the repository list. It lives in a ViewModel so that polling continues while the
- * user is in the browser and across screen rotation (a process kill ends the flow: the code expires and
- * the user starts again).
+ * The sign-in flow, the repository list and what is stored about both. It lives in a ViewModel so that
+ * polling continues while the user is in the browser and across screen rotation (a process kill ends the
+ * flow: the code expires and the user starts again).
  */
 class SignInModel(application: Application) : AndroidViewModel(application) {
+
+    private val context get() = getApplication<Application>()
+    private val settings = Settings(application)
 
     var state by mutableStateOf<SignInState>(SignInState.Idle)
         private set
@@ -58,78 +53,78 @@ class SignInModel(application: Application) : AndroidViewModel(application) {
     var status by mutableStateOf(CredentialStatus.NONE)
         private set
 
+    /** Repository and token are both there: captures can be sent. */
+    var configured by mutableStateOf(false)
+        private set
+
+    /** The repository in the settings, not what is being typed. */
+    var savedRepository by mutableStateOf("")
+        private set
+
+    /** Whether the GitHub login reaches [savedRepository]. */
+    val access: RepoAccess
+        get() = RepoAccess.of(
+            savedRepository,
+            when (val list = repos) {
+                is RepoListState.Found -> list.repos
+                RepoListState.NoInstallation, RepoListState.NoRepositories -> emptyList()
+                else -> null
+            },
+        )
+
+    private val signedIn get() = status == CredentialStatus.GITHUB || status == CredentialStatus.GITHUB_WAITING
+
     /** The user went to GitHub to install the app: when they come back the list is read again. */
     private var awaitingInstall = false
-    private var flow: Job? = null
     private var listing: Job? = null
-    private val context get() = getApplication<Application>()
+    private val flow by lazy {
+        SignInFlow(
+            scope = viewModelScope,
+            device = DeviceFlow(OkHttpGitHubTransport(), GitHubApp.clientId),
+            store = settings::saveGitHubLogin,
+            changed = { state = it },
+            signedIn = {
+                Log.d(LOG_TAG, "signed in with GitHub")
+                reload()
+                loadRepos() // the queue starts only once the saved repository is seen in the list
+            },
+        )
+    }
 
     init {
         reload()
     }
 
-    /** Re-reads what is stored (after a save, a sign-out or a token refresh that needed a new login). */
+    /** Re-reads what is stored (screen opened, settings saved, signed in or out, login found dead). */
     fun reload() {
-        status = Settings(context).credentialStatus
+        status = settings.credentialStatus
+        configured = settings.isConfigured
+        savedRepository = settings.repository
+        if (status == CredentialStatus.NONE || status == CredentialStatus.MANUAL) {
+            listing?.cancel()
+            repos = RepoListState.None
+        }
+    }
+
+    /** Settings is being opened: show what is stored now, and look again if repositories were missing. */
+    fun settingsOpened() {
+        reload()
+        if (repos != RepoListState.Loading && (repos !is RepoListState.Found || access == RepoAccess.MISSING)) loadRepos()
     }
 
     fun signIn() {
-        if (!GitHubApp.enabled || state is SignInState.Starting || state is SignInState.Waiting) return
-        state = SignInState.Starting
-        flow = viewModelScope.launch {
-            val outcome = withContext(Dispatchers.IO) { run() }
-            state = outcome
-            if (outcome == SignInState.Idle) {
-                reload()
-                loadRepos()
-            }
-        }
+        if (GitHubApp.enabled) flow.start()
     }
 
-    /** Runs the whole flow on an IO thread; returns Idle when the user is signed in. */
-    private suspend fun run(): SignInState {
-        val device = DeviceFlow(OkHttpGitHubTransport(), GitHubApp.clientId)
-        val code = when (val started = device.start()) {
-            is DeviceFlow.Start.Failed -> return SignInState.Failed(started.problem, started.detail)
-            is DeviceFlow.Start.Ok -> started.code
-        }
-        state = SignInState.Waiting(code.userCode, GitHubAppLinks.safeVerificationUri(code.verificationUri))
-        return when (val done = device.await(code) { seconds -> delay(seconds * 1000) }) {
-            is DeviceFlow.Final.Failed -> SignInState.Failed(done.problem, done.detail)
-            is DeviceFlow.Final.Granted -> {
-                val settings = Settings(context)
-                if (!settings.saveGitHubLogin(done.credentials)) {
-                    SignInState.Failed(DeviceFlow.Problem.REJECTED, "could not store the sign-in")
-                } else {
-                    // Captures that failed with "bad token" go out again with the new login.
-                    QueueStore(context).requeueConfigErrors()
-                    UploadWorker.start(context)
-                    Log.d(LOG_TAG, "signed in with GitHub")
-                    SignInState.Idle
-                }
-            }
-        }
-    }
+    fun cancel() = flow.cancel()
 
-    fun cancel() {
-        flow?.cancel()
-        flow = null
-        state = SignInState.Idle
-    }
-
-    fun dismissError() {
-        if (state is SignInState.Failed) state = SignInState.Idle
-    }
-
-    /** Forgets the login on this phone only. The queue stays as it is. */
+    /** Forgets the login on this phone only. The queue and a pasted token stay as they are. */
     fun signOut() {
-        cancel()
+        flow.cancel()
         listing?.cancel()
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) { Settings(context).signOut() }
-            repos = RepoListState.None
-            reload()
-        }
+        repos = RepoListState.None
+        settings.signOut()
+        reload()
     }
 
     /** The user is on the way to GitHub's installation page. */
@@ -146,22 +141,41 @@ class SignInModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadRepos() {
-        if (status == CredentialStatus.NONE || status == CredentialStatus.MANUAL) return
+        if (!signedIn) return
         listing?.cancel()
         repos = RepoListState.Loading
         listing = viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 val raw = OkHttpGitHubTransport()
-                val (_, session) = Settings(context).transportWith(raw)
-                RepoPicker.load(session, raw)
+                RepoPicker.load(settings.loginSession(raw), raw)
             }
+            ensureActive()
             repos = when (result) {
                 is RepoPicker.Result.Found -> RepoListState.Found(result.repos)
                 RepoPicker.Result.NoInstallation -> RepoListState.NoInstallation
                 RepoPicker.Result.NoRepositories -> RepoListState.NoRepositories
                 is RepoPicker.Result.Failed -> RepoListState.Failed(result.kind, result.detail)
             }
-            reload() // a refresh during the listing may have found the login dead
+            if (useLogin() && access == RepoAccess.GRANTED) {
+                withContext(Dispatchers.IO) {
+                    // Captures that failed for lack of access or a bad token go out with this login.
+                    QueueStore(context).requeueConfigErrors()
+                    UploadWorker.start(context)
+                }
+            }
         }
+    }
+
+    /**
+     * Re-reads what is stored and lets a waiting login take over from the pasted token once it reaches the
+     * saved repository. False while a login is still waiting.
+     */
+    fun useLogin(): Boolean {
+        reload() // also: a refresh during the listing may have found the login dead
+        if (status == CredentialStatus.GITHUB_WAITING && access == RepoAccess.GRANTED) {
+            settings.useWaitingLogin()
+            reload()
+        }
+        return status != CredentialStatus.GITHUB_WAITING
     }
 }

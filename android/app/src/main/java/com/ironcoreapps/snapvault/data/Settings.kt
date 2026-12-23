@@ -15,7 +15,15 @@ import com.ironcoreapps.snapvault.core.TokenBroker
 import com.ironcoreapps.snapvault.core.TokenSession
 
 /** What is stored under "credentials". */
-enum class CredentialStatus { NONE, MANUAL, GITHUB, GITHUB_LOGIN_REQUIRED }
+enum class CredentialStatus {
+    NONE,
+    MANUAL,
+    GITHUB,
+
+    /** Signed in, but the pasted token stays in use until the login reaches the saved repository. */
+    GITHUB_WAITING,
+    GITHUB_LOGIN_REQUIRED,
+}
 
 /**
  * User settings. Repository, branch and size limit are plain preferences; the token (pasted, or from
@@ -44,36 +52,47 @@ class Settings(context: Context) {
 
     val maxFileBytes: Long get() = SizeMath.limitBytes(maxFileMb)
 
-    /** The current access token ("" when none). Setting it stores a pasted token (blank clears the login). */
-    var token: String
-        get() = vault.load()?.access.orEmpty()
-        set(value) { vault.saveManual(value) }
+    /** The access token in use ("" when none). */
+    val token: String get() = vault.load()?.access.orEmpty()
+
+    /** Stores a pasted token (it replaces a GitHub login). False if it could not be written. */
+    fun saveToken(value: String): Boolean = vault.saveManual(value)
 
     /** How the app is signed in right now; drives the settings screen. */
     val credentialStatus: CredentialStatus
         get() {
-            val c = vault.load() ?: return CredentialStatus.NONE
+            val waiting = vault.loadPending()
+            val c = waiting ?: vault.load() ?: return CredentialStatus.NONE
             return when {
                 c.kind == CredentialKind.MANUAL -> CredentialStatus.MANUAL
                 c.needsLogin -> CredentialStatus.GITHUB_LOGIN_REQUIRED
+                waiting != null -> CredentialStatus.GITHUB_WAITING
                 else -> CredentialStatus.GITHUB
             }
         }
 
-    /** Stores the result of a finished device flow (replaces a pasted token). False if it could not be written. */
-    fun saveGitHubLogin(credentials: Credentials): Boolean = vault.save(credentials)
+    /**
+     * Stores the result of a finished device flow. A pasted token for a saved repository stays in use until
+     * [useWaitingLogin]. False if the login could not be written.
+     */
+    fun saveGitHubLogin(credentials: Credentials): Boolean =
+        vault.saveLogin(credentials, keepManual = RepoSpec.parse(repository) != null)
+
+    /** The login reaches the saved repository: it replaces the pasted token. */
+    fun useWaitingLogin(): Boolean = vault.promote()
 
     /** Local only: forgets the login. The queue is not touched and nothing is revoked on GitHub. */
-    fun signOut() = vault.clear()
+    fun signOut() = vault.signOut()
 
     /** Repository requests that renew the GitHub token by themselves (and repeat once after a 401). */
-    fun transport(): GitHubTransport = transportWith(OkHttpGitHubTransport()).first
-
-    /** The same, plus the [TokenSession] for user-level calls (repository list). */
-    fun transportWith(raw: GitHubTransport): Pair<GitHubTransport, TokenSession> {
-        val session = TokenSession(TokenBroker(vault, raw, GitHubApp.clientId))
-        return AuthorizedTransport(raw, session) to session
+    fun transport(): GitHubTransport {
+        val raw = OkHttpGitHubTransport()
+        return AuthorizedTransport(raw, TokenSession(TokenBroker(vault, raw, GitHubApp.clientId)))
     }
+
+    /** For user-level calls with the GitHub login, waiting or in use (repository list). */
+    fun loginSession(raw: GitHubTransport): TokenSession =
+        TokenSession(TokenBroker(vault.logins, raw, GitHubApp.clientId))
 
     /** Whether the app may look for new snapvault releases. */
     var checkUpdates: Boolean

@@ -35,6 +35,7 @@ object ProcessingCheck {
         val visited = ArrayList<String>()
         for (record in candidates) {
             val reply = transport.getContents(config, "${CaptureUploader.INBOX_DIR}/${record.dirName}/ERROR.md")
+            if (reply is Reply.SignInRefused) break
             if (reply is Reply.Http && (reply.code == 401 || reply.code == 403)) {
                 Log.w(LOG_TAG, "processing check stopped: HTTP ${reply.code}")
                 break

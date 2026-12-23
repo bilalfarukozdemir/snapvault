@@ -28,6 +28,7 @@ object ErrorClassifier {
 
     fun classify(reply: Reply): Outcome = when (reply) {
         is Reply.NetworkError -> Outcome.Retry(FailureKind.NETWORK, Redact.scrub(reply.message).take(MAX_MESSAGE))
+        is Reply.SignInRefused -> Outcome.Fatal(FailureKind.SIGNIN_REFUSED, Redact.scrub(reply.detail).take(MAX_MESSAGE))
         is Reply.Http -> classify(reply)
     }
 

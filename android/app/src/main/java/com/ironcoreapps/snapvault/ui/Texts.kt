@@ -16,6 +16,7 @@ fun failureMessage(context: Context, kind: FailureKind, detail: String?): String
             context.getString(if (GitHubApp.enabled) R.string.err_bad_token_signin else R.string.err_bad_token)
         FailureKind.FORBIDDEN -> context.getString(R.string.err_forbidden)
         FailureKind.NOT_FOUND -> context.getString(R.string.err_not_found)
+        FailureKind.SIGNIN_REFUSED -> context.getString(R.string.err_signin_refused, d)
         FailureKind.TOO_LARGE -> context.getString(R.string.err_too_large, d)
         FailureKind.REJECTED -> context.getString(R.string.err_rejected, d)
         FailureKind.PREPARE_FAILED -> context.getString(R.string.err_prepare_failed, d)

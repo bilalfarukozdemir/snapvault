@@ -36,9 +36,10 @@ import androidx.compose.ui.unit.sp
 import com.ironcoreapps.snapvault.R
 import com.ironcoreapps.snapvault.RepoListState
 import com.ironcoreapps.snapvault.SignInModel
-import com.ironcoreapps.snapvault.SignInState
 import com.ironcoreapps.snapvault.core.DeviceFlow
+import com.ironcoreapps.snapvault.core.RepoAccess
 import com.ironcoreapps.snapvault.core.RepoChoice
+import com.ironcoreapps.snapvault.core.SignInState
 import com.ironcoreapps.snapvault.data.CredentialStatus
 import com.ironcoreapps.snapvault.data.GitHubApp
 
@@ -50,7 +51,6 @@ import com.ironcoreapps.snapvault.data.GitHubApp
 @Composable
 fun GitHubSignInCard(
     model: SignInModel,
-    selectedRepository: String,
     openPage: (url: String, noBrowser: Int) -> Unit,
     picked: (RepoChoice) -> Unit,
 ) {
@@ -59,9 +59,9 @@ fun GitHubSignInCard(
     var showRepos by rememberSaveable { mutableStateOf(false) }
     val status = model.status
 
-    // Signed in: read the repository list once per visit to this screen.
+    // Settings restored after a process kill: the list was not read by opening the screen.
     LaunchedEffect(status) {
-        if (status == CredentialStatus.GITHUB && model.repos == RepoListState.None) model.loadRepos()
+        if (model.repos == RepoListState.None) model.loadRepos()
     }
 
     Surface(color = Palette.card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
@@ -79,7 +79,7 @@ fun GitHubSignInCard(
                     if (state is SignInState.Failed) {
                         Text(failureText(state), color = Palette.red, style = MaterialTheme.typography.bodySmall)
                     }
-                    SignedBlock(model, status, selectedRepository, openPage) { showRepos = true }
+                    SignedBlock(model, status, openPage) { showRepos = true }
                 }
             }
         }
@@ -130,18 +130,28 @@ private fun WaitingBlock(
 private fun SignedBlock(
     model: SignInModel,
     status: CredentialStatus,
-    selectedRepository: String,
     openPage: (String, Int) -> Unit,
     chooseRepository: () -> Unit,
 ) {
     when (status) {
-        CredentialStatus.GITHUB -> {
+        CredentialStatus.GITHUB, CredentialStatus.GITHUB_WAITING -> {
+            val access = model.access
             Text(stringResource(R.string.signed_in_title), style = MaterialTheme.typography.titleSmall)
             Text(stringResource(R.string.signed_in_body), color = Palette.muted, style = MaterialTheme.typography.bodySmall)
-            if (selectedRepository.isNotBlank()) {
-                Text(selectedRepository, style = MaterialTheme.typography.bodyMedium)
+            if (model.savedRepository.isNotBlank()) {
+                Text(model.savedRepository, style = MaterialTheme.typography.bodyMedium)
             }
             RepoStatus(model.repos)
+            val warning = when {
+                access == RepoAccess.MISSING && status == CredentialStatus.GITHUB_WAITING ->
+                    stringResource(R.string.repo_no_access_token_kept, model.savedRepository)
+                access == RepoAccess.MISSING -> stringResource(R.string.repo_no_access, model.savedRepository)
+                // It reaches the repository but could not take over from the pasted token: the write failed.
+                access == RepoAccess.GRANTED && status == CredentialStatus.GITHUB_WAITING ->
+                    stringResource(R.string.signin_err_not_stored)
+                else -> null
+            }
+            if (warning != null) Text(warning, color = Palette.red, style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(
                     onClick = chooseRepository,
@@ -158,7 +168,12 @@ private fun SignedBlock(
                     ) { Text(stringResource(R.string.repo_install)) }
                 }
             }
-            TextButton(onClick = model::signOut) { Text(stringResource(R.string.signout)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextButton(onClick = model::signOut) { Text(stringResource(R.string.signout)) }
+                TextButton(onClick = model::loadRepos, enabled = model.repos != RepoListState.Loading) {
+                    Text(stringResource(R.string.repo_refresh))
+                }
+            }
         }
         CredentialStatus.GITHUB_LOGIN_REQUIRED -> {
             Text(stringResource(R.string.signin_title), style = MaterialTheme.typography.titleSmall)
@@ -204,6 +219,7 @@ private fun RepoDialog(
         title = { Text(stringResource(R.string.repo_pick_title)) },
         text = {
             val list = (repos as? RepoListState.Found)?.repos.orEmpty()
+            RepoStatus(repos) // refreshing from here can take a while, fail or find nothing
             LazyColumn(Modifier.heightIn(max = 360.dp)) {
                 items(list, key = { it.fullName }) { repo ->
                     TextButton(onClick = { onPick(repo) }, modifier = Modifier.fillMaxWidth()) {
@@ -224,4 +240,5 @@ private fun failureText(state: SignInState.Failed): String = when (state.problem
     DeviceFlow.Problem.EXPIRED -> stringResource(R.string.signin_err_expired)
     DeviceFlow.Problem.NETWORK -> stringResource(R.string.signin_err_network, state.detail)
     DeviceFlow.Problem.REJECTED -> stringResource(R.string.signin_err_rejected, state.detail)
+    DeviceFlow.Problem.NOT_STORED -> stringResource(R.string.signin_err_not_stored)
 }

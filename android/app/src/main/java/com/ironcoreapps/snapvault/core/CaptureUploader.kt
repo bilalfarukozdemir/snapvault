@@ -74,34 +74,38 @@ class CaptureUploader(
         val previous = rec.target
         if (previous == null) {
             save(rec.copy(target = target))
-        } else if (previous != target) {
+        } else if (!sameTarget(previous, target)) {
             // An ID is only "claimed" in a target once it passed the collision check there.
             val known = if (rec.idChecked) rec.targetIds + (previous to rec.captureId) else rec.targetIds
-            val earlierId = known[target]
-            if (earlierId == null) {
+            // Newest first. Older apps could store one repository in two spellings, each with its own ID.
+            val earlierIds = known.entries.filter { sameTarget(it.key, target) }.map { it.value }.distinct().reversed()
+            if (earlierIds.isEmpty()) {
                 save(resetFor(rec, target).copy(targetIds = known))
             } else {
-                val back = resetFor(rec, target).copy(targetIds = known, captureId = earlierId, idChecked = true)
-                val published = when (val p = probe("$PROCESSED_DIR/$earlierId.json")) {
-                    is Probe.Stop -> return stopOn(p.outcome)!!
-                    Probe.Exists -> true
-                    Probe.Missing -> when (val q = probe("$INBOX_DIR/${back.dirName}/$READY_NAME")) {
-                        is Probe.Stop -> return stopOn(q.outcome)!!
+                val clean = resetFor(rec, target).copy(targetIds = known, idChecked = true)
+                for (earlierId in earlierIds) {
+                    val back = clean.copy(captureId = earlierId)
+                    val published = when (val p = probe("$PROCESSED_DIR/$earlierId.json")) {
+                        is Probe.Stop -> return stopOn(p.outcome)!!
                         Probe.Exists -> true
-                        Probe.Missing -> false
+                        Probe.Missing -> when (val q = probe("$INBOX_DIR/${back.dirName}/$READY_NAME")) {
+                            is Probe.Stop -> return stopOn(q.outcome)!!
+                            Probe.Exists -> true
+                            Probe.Missing -> false
+                        }
+                    }
+                    if (published) {
+                        save(
+                            back.copy(
+                                files = back.files.map { it.copy(uploaded = true) },
+                                manifestUploaded = true,
+                                readyUploaded = true,
+                            ),
+                        )
+                        return Result.Done(rec)
                     }
                 }
-                if (published) {
-                    save(
-                        back.copy(
-                            files = back.files.map { it.copy(uploaded = true) },
-                            manifestUploaded = true,
-                            readyUploaded = true,
-                        ),
-                    )
-                    return Result.Done(rec)
-                }
-                save(back)
+                save(clean.copy(captureId = earlierIds.first()))
             }
         }
 
@@ -265,5 +269,10 @@ class CaptureUploader(
 
         /** What upload flags are bound to. */
         fun targetOf(config: RepoConfig) = "${config.owner}/${config.repo}@${config.branch}"
+
+        /** GitHub ignores case in owner and repository names, but not in branch names. */
+        fun sameTarget(a: String, b: String): Boolean =
+            a.substringBefore('@').equals(b.substringBefore('@'), ignoreCase = true) &&
+                a.substringAfter('@', "") == b.substringAfter('@', "")
     }
 }

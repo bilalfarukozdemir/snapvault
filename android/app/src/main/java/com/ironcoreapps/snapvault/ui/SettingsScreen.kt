@@ -84,9 +84,9 @@ fun SettingsScreen(
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(context, noBrowser, Toast.LENGTH_LONG).show()
+            Toast.makeText(context, context.getString(noBrowser, url), Toast.LENGTH_LONG).show()
         } catch (_: SecurityException) {
-            Toast.makeText(context, noBrowser, Toast.LENGTH_LONG).show()
+            Toast.makeText(context, context.getString(noBrowser, url), Toast.LENGTH_LONG).show()
         }
     }
     val openTokenPage = { openPage(TokenLink.url(repository), R.string.token_no_browser) }
@@ -131,7 +131,6 @@ fun SettingsScreen(
             }
             GitHubSignInCard(
                 model = signIn,
-                selectedRepository = repository,
                 openPage = openPage,
                 picked = { choice ->
                     // The branch follows the repository: it becomes the repository's default branch.
@@ -191,7 +190,8 @@ fun SettingsScreen(
                             when (signIn.status) {
                                 CredentialStatus.GITHUB -> R.string.settings_token_github
                                 CredentialStatus.NONE -> R.string.settings_token_hint
-                                else -> R.string.settings_token_keep
+                                CredentialStatus.GITHUB_LOGIN_REQUIRED -> R.string.settings_token_expired
+                                CredentialStatus.MANUAL, CredentialStatus.GITHUB_WAITING -> R.string.settings_token_keep
                             },
                         ),
                     )

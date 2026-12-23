@@ -105,11 +105,13 @@
     <string name="token_create_new">Crear un token nuevo</string>
     <string name="token_no_browser">No se encontró un navegador. Abre tú mismo github.com/settings/personal-access-tokens/new.</string>
     <string name="settings_token_github">Sesión iniciada con GitHub. Pega un token aquí solo para reemplazarla.</string>
+    <string name="settings_token_expired">La sesión de GitHub caducó. Inicia sesión de nuevo arriba o pega un token aquí.</string>
+    <string name="settings_token_not_saved">No se pudo guardar el token en este teléfono. No se cambió nada; inténtalo de nuevo.</string>
 
     <!-- Iniciar sesión con GitHub -->
     <string name="signin_title">Cuenta de GitHub</string>
     <string name="signin_hint">Inicia sesión una vez. snapvault recibe un token de corta duración y lo renueva solo. Si prefieres, puedes pegar un token abajo.</string>
-    <string name="signin_hint_manual">Hay un token pegado guardado. Al iniciar sesión se reemplaza por una sesión de GitHub que se renueva sola.</string>
+    <string name="signin_hint_manual">Hay un token pegado guardado. La sesión de GitHub se renueva sola; reemplaza al token en cuanto tenga acceso a tu repositorio.</string>
     <string name="signin_button">Iniciar sesión con GitHub</string>
     <string name="signin_starting">Conectando con GitHub…</string>
     <string name="signin_code_title">Ingresa este código en GitHub</string>
@@ -123,6 +125,7 @@
     <string name="signin_err_expired">El código caducó. Inicia sesión de nuevo.</string>
     <string name="signin_err_network">No se pudo conectar con GitHub: %1$s</string>
     <string name="signin_err_rejected">GitHub rechazó el inicio de sesión: %1$s</string>
+    <string name="signin_err_not_stored">No se pudo guardar la sesión de GitHub en este teléfono. Inténtalo de nuevo.</string>
     <string name="signed_in_title">Sesión iniciada con GitHub</string>
     <string name="signed_in_body">snapvault renueva el token solo. Cerrar sesión solo lo quita de este teléfono; las capturas en cola se quedan.</string>
     <string name="signed_in_expired">La sesión de GitHub caducó. Inicia sesión de nuevo; las capturas en cola se conservan y se envían después.</string>
@@ -135,7 +138,9 @@
     <string name="repo_none_installed">La app de GitHub de snapvault aún no está instalada. Instálala y elige tu repositorio de snapvault.</string>
     <string name="repo_none_repos">La app está instalada, pero no tiene repositorios. Añade tu repositorio de snapvault en GitHub.</string>
     <string name="repo_list_failed">No se pudieron cargar los repositorios: %1$s</string>
-    <string name="install_no_browser">No se encontró un navegador. Abre tú mismo github.com/apps.</string>
+    <string name="repo_no_access">La sesión de GitHub aún no puede escribir en %1$s, así que no se inició el envío de la cola. Añade este repositorio en GitHub y vuelve, o elige otro.</string>
+    <string name="repo_no_access_token_kept">La sesión de GitHub aún no puede escribir en %1$s. El token que pegaste se sigue usando hasta que pueda. Añade este repositorio en GitHub y vuelve, o elige otro.</string>
+    <string name="install_no_browser">No se encontró un navegador. Abre tú mismo %1$s.</string>
 
     <string name="how_title">Cómo funciona</string>
     <string name="how_flow">Lo que compartes entra a la cola y se sube en segundo plano a inbox/ en tu repositorio: primero los adjuntos, luego capture.json y al final un archivo READY vacío. La GitHub Action hace el resto.</string>
@@ -184,6 +189,7 @@
     <!-- Upload errors -->
     <string name="err_bad_token">GitHub rechazó el token (401). Crea un token nuevo de tipo fine-grained y pégalo en Ajustes.</string>
     <string name="err_bad_token_signin">GitHub rechazó la sesión o el token (401). Inicia sesión de nuevo en Ajustes o pega un token fine-grained nuevo. Las capturas en cola se conservan.</string>
+    <string name="err_signin_refused">GitHub se negó a renovar la sesión: %1$s. Cierra sesión en Ajustes y vuelve a iniciarla, o pega un token. Las capturas en cola se conservan.</string>
     <string name="err_forbidden">El token no tiene permiso para escribir en este repositorio (403). Necesita Contents: Read and write.</string>
     <string name="err_not_found">No se encontró el repositorio o la rama (404), o el token no tiene acceso. Revisa Ajustes.</string>
     <string name="err_too_large">Un archivo supera el límite de tamaño y no se pudo reducir: %1$s</string>
