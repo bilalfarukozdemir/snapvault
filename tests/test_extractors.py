@@ -194,6 +194,23 @@ def test_code_block_language(html, expected):
     assert parse_article(f"<main>{html}</main>")[1] == expected
 
 
+@pytest.mark.parametrize("html,expected", [
+    ("<p>Run <code>pip install a_b*</code> first.</p>", "Run `pip install a_b*` first."),
+    ("<p><code>\n  a\n  b </code></p>", "`a b`"),
+    ("<p><code><span>f</span>(<b>x</b>, <i>y</i>)</code></p>", "`f(x, y)`"),
+    ("<p><code>list[<a href='/str'>str</a>]</code></p>",
+     "`list[`[str](<https://example.org/str>)`]`"),
+    ("<p><a href='/f'><code>f_</code></a></p>", r"[f\_](<https://example.org/f>)"),
+    ("<p><code>one<br>two</code></p>", "`one`  \n`two`"),
+    ("<h2>The <code>a_b</code> option</h2>", "## The `a_b` option"),
+    ("<ul><li><code>-v</code>: verbose</li></ul>", "- `-v`: verbose"),
+    ("<p>a</p><p><code> </code></p><p>b</p>", "a\n\nb"),
+    ("<pre><code>a_b\n`c`</code></pre>", "```\na_b\n`c`\n```"),
+])
+def test_inline_code(html, expected):
+    assert parse_article(f"<main>{html}</main>")[1] == expected
+
+
 def test_moderate_overflow_still_parses():
     _, body = parse_article(
         "<main><p>kept</p>" + "<div>" * 40 + "<h1>x</h1>" * 100 + "</div>" * 40 + "<p>after</main>"

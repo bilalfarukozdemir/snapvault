@@ -43,6 +43,11 @@ class Strong:
 
 
 @dataclass
+class Code:
+    text: str
+
+
+@dataclass
 class LineBreak:
     pass
 
@@ -141,6 +146,22 @@ def safe_url(url):
     return quote(url, safe=":/?#@!'()*+,;=&%")
 
 
+def backticks(code, minimum):
+    """Return a delimiter longer than every run of backticks in code."""
+    return "`" * max(minimum, max(map(len, re.findall("`+", code)), default=0) + 1)
+
+
+def code_span(text):
+    """Backslashes do not escape inside a code span, so only its delimiter can protect it."""
+    code = break_templates(" ".join(clean_text(text).split()))
+    if not code:
+        return " " if text else ""
+    delimiter = backticks(code, 1)
+    padding = " " if code.startswith("`") or code.endswith("`") else ""
+    span = delimiter + padding + code + padding + delimiter
+    return " " * text[:1].isspace() + span + " " * text[-1:].isspace()
+
+
 def attachment_link(label, target, image=False):
     """Use a processor-generated, percent-encoded relative path."""
     return f"{'!' if image else ''}[{one_line(label)}](<{target}>)"
@@ -170,13 +191,22 @@ class Renderer:
             return ""
         parts = []
         pending = []
+        code = []
+
+        def emit(content):
+            # Two touching code spans would read as one, so join code until other output follows.
+            if content:
+                if code:
+                    parts.append(code_span("".join(code)))
+                    code.clear()
+                parts.append(content)
 
         def flush(before_link=False):
             if pending:
                 text = escape_text("".join(pending))
                 if before_link and text.endswith("!"):
                     text = text[:-1] + r"\!"
-                parts.append(text)
+                emit(text)
                 pending.clear()
 
         for node in nodes:
@@ -188,14 +218,16 @@ class Renderer:
                 pending.append(self.take(node.text))
                 continue
             flush(isinstance(node, (Link, Image)))
-            if isinstance(node, (Link, Image)):
+            if isinstance(node, Code):
+                code.append(self.take(node.text))
+            elif isinstance(node, (Link, Image)):
                 raw = self.take(node.text if isinstance(node, Link) else node.alt)
                 label = one_line(raw)
                 url = self.take(node.url)
                 destination = safe_url(url) if url == node.url else None
                 if not destination and not label:
                     # Nothing to read or open, e.g. an inline data: image. Words stay apart.
-                    parts.append(" " if isinstance(node, Link) and raw else "")
+                    emit(" " if isinstance(node, Link) and raw else "")
                     continue
                 if isinstance(node, Image):
                     if not url.strip():
@@ -207,19 +239,21 @@ class Renderer:
                     label = label or one_line(url)
                     prefix = ""
                 content = f"{prefix}[{label}](<{destination}>)" if destination else label
-                parts.append(" " * raw[:1].isspace() + content + " " * raw[-1:].isspace())
+                emit(" " * raw[:1].isspace() + content + " " * raw[-1:].isspace())
             elif isinstance(node, LineBreak):
-                parts.append("  \n")
+                emit("  \n")
             elif isinstance(node, (Emphasis, Strong)):
                 marker = "**" if isinstance(node, Strong) else "*"
                 inner = self.inlines(node.inlines, depth + 1)
                 text = inner.strip()
                 # CommonMark ignores markers next to whitespace, so keep it outside them.
                 before, after = inner.split(text, 1) if text else (inner, "")
-                parts.append(before + (marker + text + marker if text else "") + after)
+                emit(before + (marker + text + marker if text else "") + after)
             else:
                 raise TypeError("Invalid inline content")
         flush()
+        if code:
+            parts.append(code_span("".join(code)))
         return "".join(parts)
 
     def blocks(self, nodes, depth=0):
@@ -245,11 +279,7 @@ class Renderer:
                     content = "#" * min(6, max(1, node.level)) + " " + content.replace("\n", " ")
             elif isinstance(node, CodeBlock):
                 code = break_templates(clean_text(self.take(node.text)))
-                longest = run = 0
-                for char in code:
-                    run = run + 1 if char == "`" else 0
-                    longest = max(longest, run)
-                fence = "`" * max(3, longest + 1)
+                fence = backticks(code, 3)
                 lang = self.take(node.lang)
                 if lang not in LANGUAGES:
                     lang = ""

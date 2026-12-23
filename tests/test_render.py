@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from snapvault.render import (
+    Code,
     CodeBlock,
     Emphasis,
     Heading,
@@ -190,6 +191,41 @@ def test_url_encodes_angle_brackets_whitespace_and_controls():
 ])
 def test_whitespace_moves_outside_inline_markup(nodes, expected):
     assert render_blocks([Paragraph(nodes)]) == expected
+
+
+@pytest.mark.parametrize("nodes,expected", [
+    ([Text("Run "), Code("pip install a_b*"), Text(" first.")], "Run `pip install a_b*` first."),
+    ([Code("a`b")], "``a`b``"),
+    ([Code("a``b`c")], "```a``b`c```"),
+    ([Code("`x`")], "`` `x` ``"),
+    ([Code("C:\\")], "`C:\\`"),
+    ([Code("<b> & [x](y)")], "`<b> & [x](y)`"),
+    ([Text("a"), Code(" b\n\n# c "), Text("d")], "a `b # c` d"),
+    ([Text("a"), Code(" "), Text("b")], "a b"),
+    ([Code("")], ""),
+    ([Text("`"), Code("x"), Text("`")], r"\``x`\`"),
+    ([Strong([Code("x")])], "**`x`**"),
+    ([Code("x\x00\u202e")], "`x`"),
+])
+def test_code_span(nodes, expected):
+    assert render_blocks([Paragraph(nodes)]) == expected
+
+
+@pytest.mark.parametrize("dropped", [
+    [], [Text("")], [Image("data:image/png;base64,AA", "")], [Emphasis([])],
+])
+def test_touching_code_spans_are_joined(dropped):
+    assert render_blocks([Paragraph([Code("a"), *dropped, Code("b")])]) == "`ab`"
+
+
+def test_code_span_templates_are_interrupted():
+    output = render_blocks([Paragraph([Code("{{ x }} <% y %>"), Text(" "), Code("{"), Code("{")])])
+    assert all(token not in output for token in ("{{", "}}", "<%", "%>"))
+
+
+def test_truncated_code_span_stays_closed():
+    output = render_blocks([Paragraph([Code("x" * 300_000)])])
+    assert output.endswith("x`\n\n(Content truncated.)")
 
 
 def test_expanded_output_limit():
