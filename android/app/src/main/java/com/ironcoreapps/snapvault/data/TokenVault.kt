@@ -15,11 +15,17 @@ interface KeyValueStore {
     fun getString(key: String): String?
     fun putString(key: String, value: String)
     fun remove(key: String)
+
+    /** Writes [puts] and removes [removes] as one atomic change, durable when it returns true. */
+    fun commit(puts: Map<String, String>, removes: Collection<String>): Boolean
 }
 
 /**
  * Keeps the GitHub token encrypted at rest. Only ciphertext (Base64) reaches the store; the
  * plaintext token exists in memory only while a request is being built.
+ *
+ * This is the format of app versions before "Sign in with GitHub". It is still read (by
+ * [CredentialVault]) so that a token saved earlier keeps working; new saves go to the credential record.
  */
 class TokenVault(private val store: KeyValueStore, private val cipher: SecretCipher) {
 
@@ -45,7 +51,7 @@ class TokenVault(private val store: KeyValueStore, private val cipher: SecretCip
 
     fun clear() = store.remove(KEY)
 
-    private companion object {
+    companion object {
         const val KEY = "token_v1"
     }
 }

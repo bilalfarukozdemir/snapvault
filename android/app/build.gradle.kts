@@ -17,6 +17,15 @@ val keyPasswordValue: String? = System.getenv("SNAPVAULT_KEY_PASSWORD") ?: keyst
 val signRelease = keystorePath != null && file(keystorePath).isFile &&
     !keystorePassword.isNullOrEmpty() && !keyAliasName.isNullOrEmpty()
 
+// "Sign in with GitHub" (GitHub App + device flow). Both values are public identifiers, not secrets
+// (the device flow needs no client secret). Override with -Psnapvault.githubClientId=Iv23... and
+// -Psnapvault.githubAppSlug=my-app. An empty client id hides the sign-in button and leaves the pasted
+// token only.
+fun publicId(property: String, default: String): String =
+    ((findProperty(property) as String?) ?: default).trim().filter { it.isLetterOrDigit() || it == '-' || it == '_' || it == '.' }
+val githubClientId = publicId("snapvault.githubClientId", "Iv23liZOwTalf31KSwmH")
+val githubAppSlug = publicId("snapvault.githubAppSlug", "snapvault-app")
+
 android {
     namespace = "com.ironcoreapps.snapvault"
     compileSdk = 36
@@ -27,6 +36,8 @@ android {
         targetSdk = 36
         versionCode = 4
         versionName = "0.4.0"
+        buildConfigField("String", "GITHUB_CLIENT_ID", "\"$githubClientId\"")
+        buildConfigField("String", "GITHUB_APP_SLUG", "\"$githubAppSlug\"")
     }
 
     if (signRelease) {
@@ -54,7 +65,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     lint { abortOnError = false }
 }
 

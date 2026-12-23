@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
     private var checkUpdates by mutableStateOf(true)
     private var updateCheck: Job? = null
     private lateinit var noteDraft: NoteDraft
+    private lateinit var signIn: SignInModel
     private lateinit var settings: Settings
 
     private val mediaPicker = registerForActivityResult(
@@ -88,6 +89,7 @@ class MainActivity : ComponentActivity() {
         // Returning from the browser (token page) may recreate the activity: stay on Settings.
         settingsOpen = savedInstanceState?.getBoolean(STATE_SETTINGS_OPEN, false) ?: false
         noteDraft = ViewModelProvider(this)[NoteDraft::class.java]
+        signIn = ViewModelProvider(this)[SignInModel::class.java]
         settings = Settings(applicationContext)
         configured = settings.isConfigured
         checkUpdates = settings.checkUpdates
@@ -127,6 +129,8 @@ class MainActivity : ComponentActivity() {
                         outdated = outdated,
                         checkUpdates = checkUpdates,
                         setCheckUpdates = ::changeUpdateCheck,
+                        signIn = signIn,
+                        pickRepository = ::pickRepository,
                     )
                 } else {
                     QueueScreen(
@@ -158,6 +162,15 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val STATE_SETTINGS_OPEN = "settings_open"
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Back from GitHub's installation page: pick up repositories added there. Also re-read the stored
+        // login (a token refresh in the background may have found it dead).
+        signIn.reload()
+        signIn.resumed()
+        configured = settings.isConfigured
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -215,7 +228,7 @@ class MainActivity : ComponentActivity() {
         updateCheck?.cancel()
         updateCheck = lifecycleScope.launch {
             val found = withContext(Dispatchers.IO) {
-                runCatching { UpdateCheck.fetch(OkHttpGitHubTransport(), settings.config()) }.getOrNull()
+                runCatching { UpdateCheck.fetch(settings.transport(), settings.config()) }.getOrNull()
             }
             if (found == null) return@launch
             settings.lastUpdateCheck = now
@@ -316,12 +329,30 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** A repository chosen from the GitHub list: it is saved at once, with its default branch. */
+    private fun pickRepository(fullName: String, defaultBranch: String) {
+        val before = settings.repository to settings.branch
+        settings.repository = fullName
+        settings.branch = defaultBranch
+        configured = settings.isConfigured
+        if (before != settings.repository to settings.branch) settings.lastUpdateCheck = 0
+        lookForUpdates()
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) {
+                QueueStore(applicationContext).requeueConfigErrors()
+                UploadWorker.start(applicationContext)
+            }
+            refresh()
+        }
+    }
+
     /** Checks what is typed in the form (not only what is saved): repository access, push permission, branch. */
     private fun testConnection(repository: String, branch: String, token: String) {
         if (testing) return
         val spec = RepoSpec.parse(repository)
         val branchName = branch.trim().ifEmpty { Settings.DEFAULT_BRANCH }
-        val tokenValue = token.trim().ifEmpty { settings.token }
+        val typedToken = token.trim()
+        val tokenValue = typedToken.ifEmpty { settings.token }
         when {
             spec == null -> { settingsMessage = UiMessage(getString(R.string.settings_invalid_repo), false); return }
             tokenValue.isEmpty() -> { settingsMessage = UiMessage(getString(R.string.settings_need_token), false); return }
@@ -331,7 +362,11 @@ class MainActivity : ComponentActivity() {
         testing = true
         settingsMessage = null
         lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) { ConnectionTester.run(OkHttpGitHubTransport(), config) }
+            val result = withContext(Dispatchers.IO) {
+                // A typed token is tried as typed; the saved login renews itself like in an upload.
+                val transport = if (typedToken.isNotEmpty()) OkHttpGitHubTransport() else settings.transport()
+                ConnectionTester.run(transport, config)
+            }
             testing = false
             settingsMessage = when (result) {
                 is ConnectionResult.Ok -> UiMessage(getString(R.string.test_ok, result.fullName.ifEmpty { "${config.owner}/${config.repo}" }), true)

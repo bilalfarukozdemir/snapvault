@@ -6,12 +6,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.ironcoreapps.snapvault.R
 import com.ironcoreapps.snapvault.data.FailureKind
+import com.ironcoreapps.snapvault.data.GitHubApp
 
 /** Localized, user-facing explanation of a [FailureKind]; [detail] is the technical specifics. */
 fun failureMessage(context: Context, kind: FailureKind, detail: String?): String {
     val d = detail.orEmpty()
     return when (kind) {
-        FailureKind.BAD_TOKEN -> context.getString(R.string.err_bad_token)
+        FailureKind.BAD_TOKEN ->
+            context.getString(if (GitHubApp.enabled) R.string.err_bad_token_signin else R.string.err_bad_token)
         FailureKind.FORBIDDEN -> context.getString(R.string.err_forbidden)
         FailureKind.NOT_FOUND -> context.getString(R.string.err_not_found)
         FailureKind.TOO_LARGE -> context.getString(R.string.err_too_large, d)

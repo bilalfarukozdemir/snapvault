@@ -30,7 +30,33 @@ class FakeTransport : GitHubTransport {
     var repositoryReply: Reply = Reply.Http(200, "{}")
     var branchReply: Reply = Reply.Http(200, "{}")
 
+    /** The token each repository request carried, in order (thread-safe: renewal tests call from threads). */
+    val seenTokens: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
+
+    /** Every POST to an OAuth endpoint: (path, form), in order. */
+    val oauthRequests: MutableList<Pair<String, Map<String, String>>> = java.util.Collections.synchronizedList(mutableListOf())
+
+    /** Decides the reply to an OAuth POST: (zero-based request number, path, form) → reply. */
+    var oauthHandler: (Int, String, Map<String, String>) -> Reply = { _, _, _ -> Reply.Http(200, "{}") }
+
+    /** Decides the reply to `GET repository` / `GET contents` / `GET branch` by the token used (for 401 tests). */
+    var tokenRule: (String) -> Reply? = { null }
+
+    override fun postOAuth(path: String, form: Map<String, String>): Reply {
+        val number = oauthRequests.size
+        oauthRequests += path to form
+        return oauthHandler(number, path, form)
+    }
+
+    var installationsHandler: (Int) -> Reply = { Reply.Http(200, "{\"installations\":[]}") }
+    var installationReposHandler: (Long, Int) -> Reply = { _, _ -> Reply.Http(200, "{\"repositories\":[]}") }
+    override fun getInstallations(token: String, page: Int): Reply = installationsHandler(page)
+    override fun getInstallationRepositories(token: String, installationId: Long, page: Int): Reply =
+        installationReposHandler(installationId, page)
+
     override fun putFile(config: RepoConfig, path: String, payload: Payload, message: String): Reply {
+        seenTokens += config.token
+        tokenRule(config.token)?.let { return it }
         val bytes = when (payload) {
             is Payload.Bytes -> payload.bytes
             is Payload.LocalFile -> payload.file.readBytes()
@@ -48,6 +74,8 @@ class FakeTransport : GitHubTransport {
     var getOverride: ((String) -> Reply?)? = null
 
     override fun getContents(config: RepoConfig, path: String): Reply {
+        seenTokens += config.token
+        tokenRule(config.token)?.let { return it }
         gets += path
         getOverride?.invoke(path)?.let { return it }
         val bytes = existingBytes[path]
@@ -64,8 +92,15 @@ class FakeTransport : GitHubTransport {
         return Reply.Http(404, "{\"message\":\"Not Found\"}")
     }
 
-    override fun getRepository(config: RepoConfig): Reply = repositoryReply
-    override fun getBranch(config: RepoConfig): Reply = branchReply
+    override fun getRepository(config: RepoConfig): Reply {
+        seenTokens += config.token
+        return tokenRule(config.token) ?: repositoryReply
+    }
+
+    override fun getBranch(config: RepoConfig): Reply {
+        seenTokens += config.token
+        return tokenRule(config.token) ?: branchReply
+    }
 
     var releaseReply: Reply = Reply.NetworkError("offline")
     override fun getLatestRelease(): Reply = releaseReply

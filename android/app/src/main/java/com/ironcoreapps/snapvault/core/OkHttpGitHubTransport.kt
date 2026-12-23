@@ -6,6 +6,7 @@ import java.io.IOException
 import java.io.OutputStream
 import java.util.Base64
 import java.util.concurrent.TimeUnit
+import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -23,6 +24,7 @@ import okio.BufferedSink
 class OkHttpGitHubTransport(
     private val http: OkHttpClient = defaultClient(),
     private val apiHost: String = "api.github.com",
+    private val oauthHost: String = "github.com",
 ) : GitHubTransport {
 
     override fun putFile(config: RepoConfig, path: String, payload: Payload, message: String): Reply {
@@ -52,6 +54,32 @@ class OkHttpGitHubTransport(
         // The body holds the release notes, which can be longer than MAX_BODY.
         return execute(anonymous(url).get().build(), MAX_CONTENTS_BODY)
     }
+
+    override fun postOAuth(path: String, form: Map<String, String>): Reply {
+        val url = HttpUrl.Builder().scheme("https").host(oauthHost).addPathSegments(path).build()
+        val body = FormBody.Builder().apply { form.forEach { (k, v) -> add(k, v) } }.build()
+        val request = Request.Builder().url(url).post(body)
+            .header("Accept", "application/json")
+            .header("User-Agent", USER_AGENT)
+            .build()
+        return execute(request)
+    }
+
+    override fun getInstallations(token: String, page: Int): Reply {
+        val url = HttpUrl.Builder().scheme("https").host(apiHost).addPathSegments("user/installations")
+            .addQueryParameter("per_page", PAGE_SIZE.toString()).addQueryParameter("page", page.toString()).build()
+        return execute(bearer(url, token).get().build(), MAX_CONTENTS_BODY)
+    }
+
+    override fun getInstallationRepositories(token: String, installationId: Long, page: Int): Reply {
+        val url = HttpUrl.Builder().scheme("https").host(apiHost)
+            .addPathSegments("user/installations").addPathSegment(installationId.toString()).addPathSegment("repositories")
+            .addQueryParameter("per_page", PAGE_SIZE.toString()).addQueryParameter("page", page.toString()).build()
+        return execute(bearer(url, token).get().build(), MAX_CONTENTS_BODY)
+    }
+
+    private fun bearer(url: HttpUrl, token: String): Request.Builder =
+        anonymous(url).header("Authorization", "Bearer $token")
 
     private fun repoUrl(config: RepoConfig): HttpUrl.Builder =
         HttpUrl.Builder().scheme("https").host(apiHost)
@@ -118,6 +146,7 @@ class OkHttpGitHubTransport(
         private const val API_VERSION = "2022-11-28"
         private const val USER_AGENT = "snapvault-android"
         private const val MAX_BODY = 16L * 1024
+        const val PAGE_SIZE = 100
 
         /** A 1 MB file is about 1.4 MB of Base64; directory listings fit too. */
         private const val MAX_CONTENTS_BODY = 4L * 1024 * 1024
