@@ -1,21 +1,31 @@
+import re
 from urllib.parse import unquote, urlsplit
 
+from snapvault.extractors import article
 from snapvault.models import Note, fallback_title, fetch_warning
 from snapvault.render import Link, Paragraph, Text
 
 PRIORITY = 10
-API = "https://en.wikipedia.org/w/api.php"
+# Language codes such as "tr", "arz" and "zh-min-nan"; Simple English is the one full word.
+HOST = re.compile(r"(?!www\.)(simple|[a-z]{2,3}(?:-[a-z]+)*)(?:\.m)?\.wikipedia\.org")
+# Every edition accepts these English names; translated ones are caught by the API's ns field.
 NAMESPACES = {
     "category", "draft", "file", "help", "image", "mediawiki", "module", "portal", "special",
     "talk", "template", "timedtext", "user", "wikipedia", "wp", "wt",
 }
 
 
+def api_url(url):
+    """Return the API address of the language edition a URL belongs to, or None."""
+    match = HOST.fullmatch(urlsplit(url).hostname or "")
+    return f"https://{match[1]}.wikipedia.org/w/api.php" if match else None
+
+
 def article_title(url):
-    """Return the title of an English Wikipedia article URL, or None for other pages."""
-    parts = urlsplit(url)
-    if parts.hostname not in {"en.wikipedia.org", "en.m.wikipedia.org"}:
+    """Return the title of a Wikipedia article URL, or None for other pages."""
+    if api_url(url) is None:
         return None
+    parts = urlsplit(url)
     if not parts.path.startswith("/wiki/"):
         return None
     title = unquote(parts.path.removeprefix("/wiki/")).replace("_", " ").strip()
@@ -36,7 +46,7 @@ def extract(capture, ctx):
     url = capture["url"]
     fallback = Note(fallback_title(url), [Paragraph([Link("Open article", url)])])
     try:
-        fetched = ctx.get(API, params={
+        fetched = ctx.get(api_url(url), params={
             "action": "query", "prop": "extracts", "exintro": "1", "explaintext": "1",
             "redirects": "1", "format": "json", "formatversion": "2",
             "titles": article_title(url),
@@ -46,6 +56,9 @@ def extract(capture, ctx):
         return fallback
     try:
         page = fetched.json()["query"]["pages"][0]
+        if page.get("ns", 0) != 0:
+            # Categories, files and other non-article pages have no introduction.
+            return article.extract(capture, ctx)
         if page.get("missing"):
             fallback.warnings.append("parse failed: article not found")
             return fallback
