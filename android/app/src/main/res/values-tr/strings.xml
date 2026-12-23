@@ -98,6 +98,44 @@
     <string name="token_create_button">GitHub\'da token oluştur</string>
     <string name="token_create_new">Yeni token oluştur</string>
     <string name="token_no_browser">Tarayıcı bulunamadı. github.com/settings/personal-access-tokens/new adresini kendin aç.</string>
+    <string name="settings_token_github">GitHub ile girildi. Girişi değiştirmek istemiyorsan buraya token yapıştırma.</string>
+    <string name="settings_token_expired">GitHub girişinin süresi doldu. Yukarıdan yeniden giriş yap ya da buraya bir token yapıştır.</string>
+    <string name="settings_token_not_saved">Token bu telefona kaydedilemedi. Hiçbir şey değişmedi; yeniden dene.</string>
+
+    <!-- GitHub ile giriş -->
+    <string name="signin_title">GitHub hesabı</string>
+    <string name="signin_hint">Bir kez giriş yap. snapvault kısa ömürlü bir token alır ve onu kendisi yeniler. İstersen aşağıya elle token da yapıştırabilirsin.</string>
+    <string name="signin_hint_manual">Elle yapıştırılmış bir token kayıtlı. GitHub girişi kendini yeniler; depona erişebildiği anda token\'ın yerine geçer.</string>
+    <string name="signin_button">GitHub ile giriş yap</string>
+    <string name="signin_starting">GitHub\'a bağlanılıyor…</string>
+    <string name="signin_code_title">Bu kodu GitHub\'da gir</string>
+    <string name="signin_copy">Kodu kopyala</string>
+    <string name="signin_copied">Kod kopyalandı</string>
+    <string name="signin_open">GitHub\'ı aç</string>
+    <string name="signin_waiting">GitHub\'da onaylaman bekleniyor. Tarayıcıya geçip dönebilirsin.</string>
+    <string name="signin_no_browser">Tarayıcı bulunamadı. github.com/login/device adresini kendin aç.</string>
+    <string name="signin_err_disabled">Bu GitHub uygulamasında cihazla giriş kapalı. GitHub\'daki uygulama ayarlarından \"Enable Device Flow\"u aç.</string>
+    <string name="signin_err_denied">GitHub\'da isteği reddettin.</string>
+    <string name="signin_err_expired">Kodun süresi doldu. Yeniden giriş yap.</string>
+    <string name="signin_err_network">GitHub\'a ulaşılamadı: %1$s</string>
+    <string name="signin_err_rejected">GitHub girişi kabul etmedi: %1$s</string>
+    <string name="signin_err_not_stored">GitHub girişi bu telefona kaydedilemedi. Yeniden dene.</string>
+    <string name="signed_in_title">GitHub ile girildi</string>
+    <string name="signed_in_body">snapvault token\'ı kendisi yeniler. Çıkış yalnız bu telefondaki girişi siler; kuyruktaki kayıtlar durur.</string>
+    <string name="signed_in_expired">GitHub girişinin süresi doldu. Yeniden giriş yap; kuyruktaki kayıtlar korunur, sonra gönderilir.</string>
+    <string name="signout">Çıkış yap</string>
+    <string name="repo_pick">Depo seç</string>
+    <string name="repo_pick_title">snapvault\'un kullanabileceği depolar</string>
+    <string name="repo_install">GitHub\'da ekle veya yönet</string>
+    <string name="repo_refresh">Yenile</string>
+    <string name="repo_loading">Depolar yükleniyor…</string>
+    <string name="repo_none_installed">snapvault GitHub uygulaması henüz kurulu değil. Kur ve snapvault deponu seç.</string>
+    <string name="repo_none_repos">Uygulama kurulu ama hiç depo yok. snapvault deponu GitHub\'da ekle.</string>
+    <string name="repo_list_failed">Depolar yüklenemedi: %1$s</string>
+    <string name="repo_no_access">GitHub girişi %1$s deposuna henüz yazamıyor; bu yüzden kuyruk başlatılmadı. Bu depoyu GitHub\'da ekleyip dön ya da başka bir depo seç.</string>
+    <string name="repo_no_access_token_kept">GitHub girişi %1$s deposuna henüz yazamıyor. Yazabilene kadar yapıştırdığın token kullanılmaya devam eder. Bu depoyu GitHub\'da ekleyip dön ya da başka bir depo seç.</string>
+    <string name="install_no_browser">Tarayıcı bulunamadı. %1$s adresini kendin aç.</string>
+
     <string name="how_title">Nasıl çalışır</string>
     <string name="how_flow">Paylaşım kuyruğa düşer ve arka planda deponun inbox/ klasörüne gönderilir: önce ekler, sonra capture.json, en son boş bir READY dosyası. Gerisini GitHub Action yapar.</string>
     <string name="how_limit">Dosya sınırı: dosya başına %1$s (%2$d MB). Daha büyük görsel ve videolar göndermeden önce küçültülür.</string>
@@ -141,6 +179,8 @@
     <string name="video_not_shrunk">boyut sınırına küçültülemedi</string>
 
     <string name="err_bad_token">GitHub token\'ı reddetti (401). Yeni bir fine-grained token oluşturup Ayarlar\'a yapıştır.</string>
+    <string name="err_bad_token_signin">GitHub girişi ya da token\'ı reddetti (401). Ayarlar\'dan yeniden giriş yap veya yeni bir fine-grained token yapıştır. Kuyruktaki kayıtlar korunur.</string>
+    <string name="err_signin_refused">GitHub girişi yenilemeyi reddetti: %1$s. Ayarlar\'dan çıkış yapıp yeniden gir ya da bir token yapıştır. Kuyruktaki kayıtlar korunur.</string>
     <string name="err_forbidden">Token bu depoya yazamıyor (403). Contents: Read and write izni gerekli.</string>
     <string name="err_not_found">Depo ya da dal bulunamadı (404), veya token depoya erişemiyor. Ayarlar\'ı kontrol et.</string>
     <string name="err_too_large">Bir dosya boyut sınırını aşıyor ve küçültülemedi: %1$s</string>

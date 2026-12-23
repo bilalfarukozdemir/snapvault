@@ -20,9 +20,10 @@ object ProcessingCheck {
     private const val MAX_PER_RUN = 10
 
     /** Call from an IO dispatcher. Returns how many captures were newly flagged. */
-    fun run(context: Context, transport: GitHubTransport = OkHttpGitHubTransport()): Int {
-        val config = Settings(context).config() ?: return 0
-        return run(QueueStore(context), config, transport, System.currentTimeMillis() / 1000)
+    fun run(context: Context, transport: GitHubTransport? = null): Int {
+        val settings = Settings(context)
+        val config = settings.config() ?: return 0
+        return run(QueueStore(context), config, transport ?: settings.transport(), System.currentTimeMillis() / 1000)
     }
 
     fun run(store: QueueStore, config: RepoConfig, transport: GitHubTransport, now: Long): Int {
@@ -34,6 +35,7 @@ object ProcessingCheck {
         val visited = ArrayList<String>()
         for (record in candidates) {
             val reply = transport.getContents(config, "${CaptureUploader.INBOX_DIR}/${record.dirName}/ERROR.md")
+            if (reply is Reply.SignInRefused) break
             if (reply is Reply.Http && (reply.code == 401 || reply.code == 403)) {
                 Log.w(LOG_TAG, "processing check stopped: HTTP ${reply.code}")
                 break

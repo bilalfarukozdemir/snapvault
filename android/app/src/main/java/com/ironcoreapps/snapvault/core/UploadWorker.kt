@@ -53,7 +53,8 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val store = QueueStore(applicationContext)
         store.sweepStaging() // folders of a share that was killed mid-save
         val limitBytes = settings.maxFileBytes
-        val uploader = CaptureUploader(OkHttpGitHubTransport(), config, clientInfo())
+        // The transport renews a GitHub sign-in token by itself, also in the middle of a long upload.
+        val uploader = CaptureUploader(settings.transport(), config, clientInfo())
 
         while (true) {
             val next = store.pending().firstOrNull() ?: return Result.success()

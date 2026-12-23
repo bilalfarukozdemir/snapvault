@@ -14,7 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Same blob layout and algorithm as `KeystoreCipher`, but with an in-memory key (the Keystore needs a device). */
-private class AesGcmTestCipher(private val key: SecretKey = newKey()) : SecretCipher {
+internal class AesGcmTestCipher(private val key: SecretKey = newKey()) : SecretCipher {
     override fun encrypt(plain: ByteArray): ByteArray {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key)
@@ -33,11 +33,23 @@ private class AesGcmTestCipher(private val key: SecretKey = newKey()) : SecretCi
     }
 }
 
-private class MapStore : KeyValueStore {
+internal class MapStore : KeyValueStore {
     val values = linkedMapOf<String, String>()
     override fun getString(key: String) = values[key]
     override fun putString(key: String, value: String) { values[key] = value }
     override fun remove(key: String) { values.remove(key) }
+
+    /** Every change that reached the store, one entry per commit (for ordering and atomicity checks). */
+    val commits = mutableListOf<Pair<Set<String>, Set<String>>>()
+    var failCommits = 0
+
+    override fun commit(puts: Map<String, String>, removes: Collection<String>): Boolean {
+        if (failCommits > 0) { failCommits--; return false }
+        removes.forEach { values.remove(it) }
+        values.putAll(puts)
+        commits += puts.keys.toSet() to removes.toSet()
+        return true
+    }
 }
 
 class TokenVaultTest {

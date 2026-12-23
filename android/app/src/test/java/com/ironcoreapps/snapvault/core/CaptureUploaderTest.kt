@@ -476,6 +476,52 @@ class CaptureUploaderTest {
         assertTrue(transport.attempts.all { it.path.startsWith("inbox/20260101T123000Z-a1b2c3d4/") })
     }
 
+    // ---- the same repository in another spelling --------------------------------------------
+
+    @Test
+    fun anotherSpellingOfTheSameRepositoryDoesNotPublishTwice() {
+        // Typed as "Octo/VAULT" by hand; READY landed but its reply was lost. Then picked from GitHub's list.
+        val record = everythingButReady().copy(target = "Octo/VAULT@main")
+        val dir = "inbox/${record.dirName}"
+        transport.existingBytes["$dir/READY"] = ByteArray(0)
+        transport.putHandler = { _, _ -> Reply.Http(422) }
+        val result = run(record, uploader(newId = { "0badf00d" }))
+        assertTrue(result is CaptureUploader.Result.Done)
+        assertEquals("a1b2c3d4", result.record.captureId)
+        assertTrue(transport.attempts.all { it.path == "$dir/READY" })
+    }
+
+    @Test
+    fun aHalfSentCaptureContinuesAfterTheSpellingChanged() {
+        val r = twoFiles()
+        val dir = "inbox/${r.dirName}"
+        val record = r.copy(target = "Octo/VAULT@main", idChecked = true, files = r.files.mapIndexed { i, f -> f.copy(uploaded = i == 0) })
+        transport.existingBytes["$dir/photo.jpg"] = byteArrayOf(1, 2, 3)
+        val result = run(record, uploader(newId = { "0badf00d" }))
+        assertTrue(result is CaptureUploader.Result.Done)
+        assertEquals(listOf("$dir/paper.pdf", "$dir/capture.json", "$dir/READY"), transport.committed)
+    }
+
+    @Test
+    fun anEarlierTargetIsFoundInAnySpelling() {
+        // Two old entries for one repository (an older app told them apart): either may be the published one.
+        val record = publishedThenMoved().copy(
+            targetIds = linkedMapOf("Octo/VAULT@main" to "a1b2c3d4", "octo/Vault@main" to "11111111"),
+        )
+        transport.existing += ".snapvault/processed/a1b2c3d4.json"
+        val result = run(record) as CaptureUploader.Result.Done
+        assertEquals("a1b2c3d4", result.record.captureId)
+        assertTrue(transport.attempts.isEmpty())
+    }
+
+    @Test
+    fun branchNamesStayCaseSensitive() {
+        val record = everythingButReady().copy(target = "octo/vault@Main")
+        assertTrue(run(record) is CaptureUploader.Result.Done)
+        assertEquals("octo/vault@main", saved.target)
+        assertEquals(4, transport.attempts.size) // everything is sent again: "Main" is another branch
+    }
+
     // ---- ID collisions ----------------------------------------------------------------------
 
     @Test

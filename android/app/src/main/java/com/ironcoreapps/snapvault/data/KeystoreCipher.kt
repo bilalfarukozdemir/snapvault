@@ -60,4 +60,12 @@ class SharedPrefsStore(private val prefs: SharedPreferences) : KeyValueStore {
     override fun getString(key: String): String? = prefs.getString(key, null)
     override fun putString(key: String, value: String) = prefs.edit().putString(key, value).apply()
     override fun remove(key: String) = prefs.edit().remove(key).apply()
+
+    /** `commit()` (not `apply()`): the caller must know the new tokens are on disk before it uses them. */
+    override fun commit(puts: Map<String, String>, removes: Collection<String>): Boolean {
+        val edit = prefs.edit()
+        removes.forEach { edit.remove(it) }
+        puts.forEach { (key, value) -> edit.putString(key, value) }
+        return edit.commit()
+    }
 }

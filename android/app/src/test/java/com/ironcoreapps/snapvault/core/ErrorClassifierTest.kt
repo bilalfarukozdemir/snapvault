@@ -81,6 +81,9 @@ class ErrorClassifierTest {
     @Test
     fun onlySettingsFailuresAreConfigLevel() {
         val config = FailureKind.values().filter { it.configLevel }
-        assertEquals(setOf(FailureKind.BAD_TOKEN, FailureKind.FORBIDDEN, FailureKind.NOT_FOUND), config.toSet())
+        assertEquals(
+            setOf(FailureKind.BAD_TOKEN, FailureKind.FORBIDDEN, FailureKind.NOT_FOUND, FailureKind.SIGNIN_REFUSED),
+            config.toSet(),
+        )
     }
 }

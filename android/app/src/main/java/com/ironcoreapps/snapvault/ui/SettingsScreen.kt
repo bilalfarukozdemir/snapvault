@@ -42,10 +42,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.ironcoreapps.snapvault.R
+import com.ironcoreapps.snapvault.SignInModel
 import com.ironcoreapps.snapvault.core.OutdatedParts
 import com.ironcoreapps.snapvault.core.SizeMath
 import com.ironcoreapps.snapvault.core.TokenLink
 import com.ironcoreapps.snapvault.core.UpdateCheck
+import com.ironcoreapps.snapvault.data.CredentialStatus
 import com.ironcoreapps.snapvault.data.Settings
 
 /** A line of feedback under the buttons. */
@@ -68,21 +70,23 @@ fun SettingsScreen(
     outdated: OutdatedParts?,
     checkUpdates: Boolean,
     setCheckUpdates: (Boolean) -> Unit,
+    signIn: SignInModel,
+    pickRepository: (fullName: String, branch: String) -> Unit,
 ) {
     // Unsaved edits survive the trip to the browser; the token is deliberately NOT saveable.
     var repository by rememberSaveable { mutableStateOf(settings.repository) }
     var branch by rememberSaveable { mutableStateOf(settings.branch) }
     var token by remember { mutableStateOf("") }
     var maxMb by rememberSaveable { mutableStateOf(settings.maxFileMb.toString()) }
-    val hasSavedToken = remember { settings.token.isNotEmpty() }
+    val hasSavedToken = signIn.status != CredentialStatus.NONE
     val context = LocalContext.current
     val openPage = { url: String, noBrowser: Int ->
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(context, noBrowser, Toast.LENGTH_LONG).show()
+            Toast.makeText(context, context.getString(noBrowser, url), Toast.LENGTH_LONG).show()
         } catch (_: SecurityException) {
-            Toast.makeText(context, noBrowser, Toast.LENGTH_LONG).show()
+            Toast.makeText(context, context.getString(noBrowser, url), Toast.LENGTH_LONG).show()
         }
     }
     val openTokenPage = { openPage(TokenLink.url(repository), R.string.token_no_browser) }
@@ -125,6 +129,16 @@ fun SettingsScreen(
                     }
                 }
             }
+            GitHubSignInCard(
+                model = signIn,
+                openPage = openPage,
+                picked = { choice ->
+                    // The branch follows the repository: it becomes the repository's default branch.
+                    repository = choice.fullName
+                    branch = choice.defaultBranch
+                    pickRepository(choice.fullName, choice.defaultBranch)
+                },
+            )
             OutlinedTextField(
                 value = repository,
                 onValueChange = { repository = it },
@@ -171,7 +185,16 @@ fun SettingsScreen(
                 onValueChange = { token = it },
                 label = { Text(stringResource(R.string.settings_token)) },
                 supportingText = {
-                    Text(stringResource(if (hasSavedToken) R.string.settings_token_keep else R.string.settings_token_hint))
+                    Text(
+                        stringResource(
+                            when (signIn.status) {
+                                CredentialStatus.GITHUB -> R.string.settings_token_github
+                                CredentialStatus.NONE -> R.string.settings_token_hint
+                                CredentialStatus.GITHUB_LOGIN_REQUIRED -> R.string.settings_token_expired
+                                CredentialStatus.MANUAL, CredentialStatus.GITHUB_WAITING -> R.string.settings_token_keep
+                            },
+                        ),
+                    )
                 },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),

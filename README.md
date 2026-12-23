@@ -92,6 +92,8 @@ Remember to water the plants.
    See [GitHub’s token guide](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens).
 5. Follow the [Android installation and configuration guide](android/README.md). Enter
    your repository, branch and token in the app, test the connection, and share a link.
+   Instead of step 4 you can use **Sign in with GitHub** in the app's settings and pick
+   your repository there.
 
 The client writes to `inbox/` and uploads `READY` last. The
 [workflow](.github/workflows/process.yml) runs `python -m snapvault publish "$GITHUB_REF_NAME"`

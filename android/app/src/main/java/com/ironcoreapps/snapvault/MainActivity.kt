@@ -60,13 +60,13 @@ class MainActivity : ComponentActivity() {
     private var loading by mutableStateOf(true)
     private var settingsOpen by mutableStateOf(false)
     private var detailKey by mutableStateOf<String?>(null)
-    private var configured by mutableStateOf(false)
     private var testing by mutableStateOf(false)
     private var settingsMessage by mutableStateOf<UiMessage?>(null)
     private var outdated by mutableStateOf<OutdatedParts?>(null)
     private var checkUpdates by mutableStateOf(true)
     private var updateCheck: Job? = null
     private lateinit var noteDraft: NoteDraft
+    private lateinit var signIn: SignInModel
     private lateinit var settings: Settings
 
     private val mediaPicker = registerForActivityResult(
@@ -88,8 +88,8 @@ class MainActivity : ComponentActivity() {
         // Returning from the browser (token page) may recreate the activity: stay on Settings.
         settingsOpen = savedInstanceState?.getBoolean(STATE_SETTINGS_OPEN, false) ?: false
         noteDraft = ViewModelProvider(this)[NoteDraft::class.java]
+        signIn = ViewModelProvider(this)[SignInModel::class.java]
         settings = Settings(applicationContext)
-        configured = settings.isConfigured
         checkUpdates = settings.checkUpdates
         lookForUpdates()
         UploadNotification.ensureChannel(applicationContext)
@@ -127,6 +127,8 @@ class MainActivity : ComponentActivity() {
                         outdated = outdated,
                         checkUpdates = checkUpdates,
                         setCheckUpdates = ::changeUpdateCheck,
+                        signIn = signIn,
+                        pickRepository = ::pickRepository,
                     )
                 } else {
                     QueueScreen(
@@ -138,11 +140,8 @@ class MainActivity : ComponentActivity() {
                             lifecycleScope.launch { checkProcessing() }
                         },
                         sendNow = ::sendNow,
-                        openSettings = {
-                            settingsMessage = null
-                            settingsOpen = true
-                        },
-                        configured = configured,
+                        openSettings = ::openSettings,
+                        configured = signIn.configured,
                         retry = ::retry,
                         busy = records.any { it.status == Status.SENDING },
                         newNote = { noteDraft.show() },
@@ -158,6 +157,20 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val STATE_SETTINGS_OPEN = "settings_open"
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Back from GitHub's installation page: pick up repositories added there. Also re-read the stored
+        // login (a token refresh in the background may have found it dead).
+        signIn.reload()
+        signIn.resumed()
+    }
+
+    private fun openSettings() {
+        settingsMessage = null
+        signIn.settingsOpened()
+        settingsOpen = true
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -215,7 +228,7 @@ class MainActivity : ComponentActivity() {
         updateCheck?.cancel()
         updateCheck = lifecycleScope.launch {
             val found = withContext(Dispatchers.IO) {
-                runCatching { UpdateCheck.fetch(OkHttpGitHubTransport(), settings.config()) }.getOrNull()
+                runCatching { UpdateCheck.fetch(settings.transport(), settings.config()) }.getOrNull()
             }
             if (found == null) return@launch
             settings.lastUpdateCheck = now
@@ -266,10 +279,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun sendNow() {
-        if (!configured) {
+        if (!signIn.configured) {
             Toast.makeText(this, R.string.toast_configure_first, Toast.LENGTH_LONG).show()
-            settingsMessage = null
-            settingsOpen = true
+            openSettings()
             return
         }
         lifecycleScope.launch {
@@ -291,6 +303,9 @@ class MainActivity : ComponentActivity() {
             spec == null -> UiMessage(getString(R.string.settings_invalid_repo), false)
             !RepoSpec.isValidBranch(branchName) -> UiMessage(getString(R.string.settings_invalid_branch), false)
             typedToken.isEmpty() && settings.token.isEmpty() -> UiMessage(getString(R.string.settings_need_token), false)
+            // The token goes first: if it cannot be written nothing else changes and the form stays open.
+            typedToken.isNotEmpty() && !settings.saveToken(typedToken) ->
+                UiMessage(getString(R.string.settings_token_not_saved), false)
             else -> null
         }
         if (settingsMessage != null || spec == null) return
@@ -299,8 +314,7 @@ class MainActivity : ComponentActivity() {
         settings.repository = "${spec.first}/${spec.second}"
         settings.branch = branchName
         settings.maxFileMb = maxFileMb
-        if (typedToken.isNotEmpty()) settings.token = typedToken
-        configured = settings.isConfigured
+        signIn.useLogin()
         if (typedToken.isNotEmpty() || before != settings.repository to settings.branch) {
             settings.lastUpdateCheck = 0
         }
@@ -316,12 +330,31 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** A repository chosen from the GitHub list: it is saved at once, with its default branch. */
+    private fun pickRepository(fullName: String, defaultBranch: String) {
+        val before = settings.repository to settings.branch
+        settings.repository = fullName
+        settings.branch = defaultBranch
+        val ready = signIn.useLogin()
+        if (before != settings.repository to settings.branch) settings.lastUpdateCheck = 0
+        lookForUpdates()
+        if (!ready) return // the login could not take over (the card says so); the pasted token may not reach this one
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) {
+                QueueStore(applicationContext).requeueConfigErrors()
+                UploadWorker.start(applicationContext)
+            }
+            refresh()
+        }
+    }
+
     /** Checks what is typed in the form (not only what is saved): repository access, push permission, branch. */
     private fun testConnection(repository: String, branch: String, token: String) {
         if (testing) return
         val spec = RepoSpec.parse(repository)
         val branchName = branch.trim().ifEmpty { Settings.DEFAULT_BRANCH }
-        val tokenValue = token.trim().ifEmpty { settings.token }
+        val typedToken = token.trim()
+        val tokenValue = typedToken.ifEmpty { settings.token }
         when {
             spec == null -> { settingsMessage = UiMessage(getString(R.string.settings_invalid_repo), false); return }
             tokenValue.isEmpty() -> { settingsMessage = UiMessage(getString(R.string.settings_need_token), false); return }
@@ -331,7 +364,11 @@ class MainActivity : ComponentActivity() {
         testing = true
         settingsMessage = null
         lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) { ConnectionTester.run(OkHttpGitHubTransport(), config) }
+            val result = withContext(Dispatchers.IO) {
+                // A typed token is tried as typed; the saved login renews itself like in an upload.
+                val transport = if (typedToken.isNotEmpty()) OkHttpGitHubTransport() else settings.transport()
+                ConnectionTester.run(transport, config)
+            }
             testing = false
             settingsMessage = when (result) {
                 is ConnectionResult.Ok -> UiMessage(getString(R.string.test_ok, result.fullName.ifEmpty { "${config.owner}/${config.repo}" }), true)

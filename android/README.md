@@ -111,6 +111,36 @@ The token is stored on the phone encrypted with an AES-256/GCM key held in the A
 it is never written to SharedPreferences in clear text and never logged. If you ever lose the
 phone, revoke the token on GitHub.
 
+## Sign in with GitHub (optional)
+
+Instead of pasting a token, use **Sign in with GitHub** in Settings. It uses the
+[snapvault-app](https://github.com/apps/snapvault-app) GitHub App, which can only reach the
+repositories you select. Pasting a token keeps working exactly as before.
+
+- The app uses GitHub's *device flow*: it shows a short code, you open GitHub, enter the code and
+  approve. No client secret is involved or stored.
+- The access token lasts 8 hours. The app renews it by itself (the refresh token lasts 6 months and
+  changes with every renewal), also in the middle of a long upload. If GitHub refuses the refresh
+  token, Settings asks you to sign in again; queued captures are kept and go out afterwards.
+- Choose your repository from the list of repositories the app is installed on. The branch becomes
+  the repository's default branch. If the app is not installed yet, use **Add or manage on GitHub**
+  and come back.
+- If you already use a pasted token, it stays in use until the sign-in can reach your saved
+  repository. Settings tells you when that access is missing.
+- **Sign out** only removes the login from this phone. The queue is not touched; revoke the app on
+  GitHub if you want to end its access there too.
+
+To use your own GitHub App in your own build, create one with **Enable Device Flow** turned on,
+**Repository permissions → Contents: Read and write**, and **Expire user authorization tokens**
+left on. Then pass its public identifiers to Gradle (the client id is not a secret; never put a
+client secret in the app):
+
+```sh
+./gradlew assembleDebug -Psnapvault.githubClientId=Iv23... -Psnapvault.githubAppSlug=your-app
+```
+
+With an empty client id (`-Psnapvault.githubClientId=`) the button is hidden.
+
 ## Configure
 
 1. Open **Settings** (gear icon) and enter:
@@ -145,7 +175,7 @@ checks again. If GitHub was not reached, opening the app an hour later tries aga
 app/src/main/java/com/ironcoreapps/snapvault/
   MainActivity.kt, ShareActivity.kt, NoteDraft.kt   screens entry points
   core/   upload logic (CaptureUploader, ManifestBuilder, ErrorClassifier, GitHubTransport, shrinkers, worker)
-  data/   queue storage, settings, token vault (Android Keystore)
+  data/   queue storage, settings, credential vault (Android Keystore)
   ui/     Jetpack Compose screens
 app/src/test/...                                    JVM unit tests (no device needed)
 ```
