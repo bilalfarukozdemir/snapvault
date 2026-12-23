@@ -8,6 +8,7 @@ from urllib.parse import urljoin
 
 from snapvault.models import Note, fallback_title, fetch_warning
 from snapvault.render import (
+    Code,
     CodeBlock,
     Emphasis,
     Heading,
@@ -207,7 +208,22 @@ def inline(node, url):
         return [Emphasis(children)]
     if node.tag in {"strong", "b"}:
         return [Strong(children)]
+    if node.tag == "code":
+        return as_code(children)
     return children
+
+
+def as_code(inlines):
+    """A code span holds only text, so links and line breaks inside <code> stay outside it."""
+    result = []
+    for item in inlines:
+        if isinstance(item, Text):
+            result.append(Code(item.text))
+        elif isinstance(item, (Emphasis, Strong)):
+            result.extend(as_code(item.inlines))
+        else:
+            result.append(item)
+    return result
 
 
 def contains_blocks(node):
@@ -283,7 +299,7 @@ def blocks(nodes, url):
 
 def has_text(inlines):
     return any(
-        item.text.strip() if isinstance(item, Text)
+        item.text.strip() if isinstance(item, (Text, Code))
         else has_text(item.inlines) if isinstance(item, (Emphasis, Strong))
         else not isinstance(item, LineBreak)
         for item in inlines
