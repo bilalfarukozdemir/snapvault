@@ -136,6 +136,15 @@ def test_article_ordered_list_start(attribute, expected):
     assert body == expected
 
 
+def test_only_footnote_markers_are_dropped_as_references():
+    _, body = parse_article(
+        "<main><p>Use <a class='reference internal' href='/venv'>venv</a> or "
+        "<a class='reference external' href='https://pypi.org'>PyPI</a>."
+        "<sup class='mw-ref reference'><a href='#cite'>[1]</a></sup></p></main>"
+    )
+    assert body == "Use [venv](<https://example.org/venv>) or [PyPI](<https://pypi.org>)."
+
+
 def test_article_hidden_content_and_title():
     title, body = parse_article(
         "<head><title>Real title</title></head><body><nav><article>hidden</article></nav>"

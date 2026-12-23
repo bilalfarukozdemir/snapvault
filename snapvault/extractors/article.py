@@ -26,8 +26,8 @@ PRIORITY = 100
 HIDDEN = {"script", "style", "nav", "footer", "header", "aside", "noscript", "head",
           "iframe", "object", "template", "form", "svg", "title"}
 CONTROLS = {"select", "textarea", "datalist"}
-NOISE = {"navbox", "infobox", "ambox", "metadata", "mw-editsection", "reference",
-         "reflist", "hatnote", "noprint", "sidebar", "toc"}
+NOISE = {"navbox", "infobox", "ambox", "metadata", "mw-editsection", "reflist",
+         "hatnote", "noprint", "sidebar", "toc"}
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input",
         "link", "meta", "param", "source", "track", "wbr"}
 CONTAINERS = {
@@ -54,7 +54,9 @@ class Element:
     def noise(self):
         classes = (self.attrs.get("class") or "").lower().split()
         roles = (self.attrs.get("role") or "").lower().split()
-        return bool(NOISE.intersection(classes) or
+        # Wikipedia marks footnote numbers this way. Sphinx puts the same class on every link.
+        return bool((self.tag == "sup" and "reference" in classes) or
+                    NOISE.intersection(classes) or
                     (NOISE | {"navigation", "note"}).intersection(roles))
 
     @cached_property
