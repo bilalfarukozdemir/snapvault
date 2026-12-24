@@ -119,8 +119,9 @@ capture it has safely stored:
 }
 ```
 
-`delivered_at` is the UTC time at which the capture was stored and `consumer` is
-a nonempty name for the program. The shape is
+`schema_version` is the integer 1. `delivered_at` is the UTC time at which the
+capture was stored; it must be a real calendar time, which the pattern in the
+schema cannot check. `consumer` is a name for the program and must not be blank. The shape is
 [delivery.schema.json](spec/delivery.schema.json). Commit a receipt only after
 `.snapvault/processed/<id>.json` exists and the copy is complete, never change it
 afterwards, and put all receipts of one run in a single commit. The consumer

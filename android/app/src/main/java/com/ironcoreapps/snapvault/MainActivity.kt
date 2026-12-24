@@ -101,7 +101,7 @@ class MainActivity : ComponentActivity() {
                 if (detail != null) {
                     RecordDetailScreen(
                         record = detail,
-                        showComputer = records.any { it.isDelivered },
+                        showComputer = detail.key in ProcessingCheck.computerStepKeys(records, System.currentTimeMillis() / 1000),
                         back = { detailKey = null },
                     )
                 } else if (noteDraft.open) {

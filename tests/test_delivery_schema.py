@@ -23,6 +23,7 @@ def test_spec_example_is_a_valid_receipt():
     {"id": "A1B2C3D4"},
     {"delivered_at": "2026-01-01 13:00"},
     {"consumer": ""},
+    {"consumer": " "},
 ])
 def test_malformed_receipts_are_rejected(change):
     assert not VALIDATOR.is_valid(example() | change)

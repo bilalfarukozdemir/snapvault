@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ironcoreapps.snapvault.R
 import com.ironcoreapps.snapvault.core.Format
+import com.ironcoreapps.snapvault.core.ProcessingCheck
 import com.ironcoreapps.snapvault.data.QueueRecord
 import com.ironcoreapps.snapvault.data.Status
 
@@ -154,13 +155,13 @@ fun QueueScreen(
                     if (shown.isEmpty()) {
                         Text(stringResource(R.string.no_unsent), color = Palette.muted, style = MaterialTheme.typography.bodyMedium)
                     }
-                    val showComputer = records.any { it.isDelivered }
+                    val computerStep = ProcessingCheck.computerStepKeys(records, System.currentTimeMillis() / 1000)
                     LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding = PaddingValues(bottom = 96.dp),
                     ) {
                         items(shown, key = { it.key }) { record ->
-                            RecordCard(record, showComputer, delete, retry, busy, open)
+                            RecordCard(record, record.key in computerStep, delete, retry, busy, open)
                         }
                     }
                 }
@@ -258,7 +259,7 @@ private fun subtitle(record: QueueRecord): String {
 
 /**
  * Queued/Sending/Error → In repo → On computer. Reached steps are filled; the current one is bold.
- * [showComputer]: the last step exists only for users whose computer leaves delivery receipts.
+ * [showComputer]: see [ProcessingCheck.computerStepKeys].
  */
 @Composable
 internal fun StatusIndicator(record: QueueRecord, showComputer: Boolean) {
@@ -299,6 +300,8 @@ internal fun StatusIndicator(record: QueueRecord, showComputer: Boolean) {
                 label,
                 color = color,
                 style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 fontWeight = if (i == step) FontWeight.Bold else FontWeight.Normal,
             )
         }

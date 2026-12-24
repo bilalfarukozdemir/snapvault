@@ -54,3 +54,12 @@ def test_captures_do_not_run_the_test_suite():
     # YAML 1.1 reads the key "on" as true.
     push = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())[True]["push"]
     assert "inbox/**" in push["paths-ignore"]
+
+
+def test_delivery_receipts_run_no_workflow():
+    ci, process = (
+        yaml.safe_load((ROOT / ".github/workflows" / name).read_text())[True]["push"]
+        for name in ("ci.yml", "process.yml")
+    )
+    assert ".snapvault/**" in ci["paths-ignore"]
+    assert process["paths"] == ["inbox/**"]

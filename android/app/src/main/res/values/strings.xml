@@ -39,7 +39,7 @@
     <string name="status_sending">Sending</string>
     <string name="status_error">Error</string>
     <string name="status_in_repo">In repo</string>
-    <string name="status_on_computer">On your computer</string>
+    <string name="status_on_computer">On computer</string>
 
     <string name="type_text">text</string>
     <string name="type_image">image</string>

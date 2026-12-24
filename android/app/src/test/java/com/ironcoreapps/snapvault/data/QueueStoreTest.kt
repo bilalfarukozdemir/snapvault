@@ -235,7 +235,7 @@ class QueueStoreTest {
         assertEquals(1, ProcessingCheck.run(store, TEST_CONFIG, transport, now))
         assertTrue(store.get(r.key)!!.processingFailed)
         transport.gets.clear()
-        assertEquals(0, ProcessingCheck.run(store, TEST_CONFIG, transport, now))
+        assertEquals(0, ProcessingCheck.run(store, TEST_CONFIG, transport, now + 15 * 60))
         assertEquals("only the receipt is still looked for", listOf(receiptPath), transport.gets)
     }
 
@@ -331,11 +331,78 @@ class QueueStoreTest {
 
     @Test
     fun onlyAuthorizationAndRateLimitRepliesAreFinal() {
-        for (reply in listOf(Reply.Http(401), Reply.Http(403), Reply.Http(429, rateLimited = true))) {
+        for (reply in listOf(Reply.Http(401), Reply.Http(403), Reply.Http(429), Reply.NetworkError("offline"), Reply.SignInRefused("no"))) {
             assertTrue("$reply", ProcessingCheck.isFinal(reply))
         }
-        for (reply in listOf(Reply.Http(200), Reply.Http(404), Reply.Http(500), Reply.NetworkError("offline"))) {
+        for (reply in listOf(Reply.Http(200), Reply.Http(404), Reply.Http(500))) {
             assertFalse("$reply", ProcessingCheck.isFinal(reply))
         }
+    }
+
+    private fun sentAt(id: Int, time: Long, target: String? = null): QueueRecord {
+        val r = store.markSent(store.add(capture(hex = "%08x".format(id), now = time)).key)!!.copy(sentAt = time, target = target)
+        store.update(r)
+        return r
+    }
+
+    @Test
+    fun capturesWaitingForAReceiptDoNotDelayErrorChecks() {
+        val day = 24L * 60 * 60
+        repeat(40) { i -> sentAt(i + 1, now - 10 * day - i) }
+        val fresh = sentAt(0xff, now - 30)
+        store.markProcessingChecked(listOf(fresh.key), now - 10) // looked at before the Action finished
+        val transport = FakeTransport()
+        ProcessingCheck.run(store, TEST_CONFIG, transport, now)
+        assertTrue("inbox/${fresh.dirName}/ERROR.md" in transport.gets)
+        assertEquals("two requests for the new one, one each for five old ones", 7, transport.gets.size)
+    }
+
+    @Test
+    fun oldCapturesAreAskedAboutOnlyNowAndThen() {
+        sentAt(1, now - 10L * 24 * 60 * 60)
+        val transport = FakeTransport()
+        for (t in listOf(0L, 60L, 14 * 60L, 15 * 60L)) ProcessingCheck.run(store, TEST_CONFIG, transport, now + t)
+        assertEquals(2, transport.gets.size)
+    }
+
+    @Test
+    fun anOfflineRunStopsAndDoesNotCountAsACheck() {
+        val r = sentAt(1, now - 60)
+        sentAt(2, now - 50)
+        val transport = FakeTransport().apply { getOverride = { Reply.NetworkError("offline") } }
+        ProcessingCheck.run(store, TEST_CONFIG, transport, now)
+        assertEquals(1, transport.gets.size)
+        assertEquals(0L, store.get(r.key)!!.lastCheckedAt)
+    }
+
+    @Test
+    fun theRepositoryNameMayDifferInCase() {
+        val r = sent()
+        store.update(r.copy(target = "Octo/Vault@main"))
+        assertEquals(1, ProcessingCheck.run(store, TEST_CONFIG, transportWith(receipt()), now))
+    }
+
+    @Test
+    fun theComputerStepIsShownOnlyWhereItCanBeReached() {
+        val day = 24L * 60 * 60
+        val waiting = sentAt(1, now - 60, "octo/vault@main")
+        val tooOld = sentAt(2, now - 40 * day, "octo/vault@main")
+        val elsewhere = sentAt(3, now - 60, "octo/other@main")
+        val queued = store.add(capture(hex = "00000004", now = now))
+        val before = listOf(waiting, tooOld, elsewhere, queued)
+        assertTrue(ProcessingCheck.computerStepKeys(before, now).isEmpty())
+        val delivered = sentAt(5, now - 50 * day, "Octo/vault@main").copy(deliveredAt = now, deliveredTo = "x")
+        assertEquals(
+            setOf(waiting.key, queued.key, delivered.key),
+            ProcessingCheck.computerStepKeys(before + delivered, now),
+        )
+    }
+
+    @Test
+    fun recordsWrittenBeforeReceiptsExistedStillLoad() {
+        val r = sent()
+        val old = QueueRecordJson.encode(r).lines().filterNot { "delivered_" in it }.joinToString("\n")
+        assertFalse("delivered" in old)
+        assertEquals(r, QueueRecordJson.decode(old))
     }
 }
