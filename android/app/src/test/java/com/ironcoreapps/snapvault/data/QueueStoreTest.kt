@@ -390,12 +390,84 @@ class QueueStoreTest {
         val elsewhere = sentAt(3, now - 60, "octo/other@main")
         val queued = store.add(capture(hex = "00000004", now = now))
         val before = listOf(waiting, tooOld, elsewhere, queued)
-        assertTrue(ProcessingCheck.computerStepKeys(before, now).isEmpty())
+        assertTrue(ProcessingCheck.computerStepKeys(before, "octo/vault@main", now).isEmpty())
         val delivered = sentAt(5, now - 50 * day, "Octo/vault@main").copy(deliveredAt = now, deliveredTo = "x")
         assertEquals(
             setOf(waiting.key, queued.key, delivered.key),
-            ProcessingCheck.computerStepKeys(before + delivered, now),
+            ProcessingCheck.computerStepKeys(before + delivered, "octo/vault@main", now),
         )
+    }
+
+    @Test
+    fun theComputerStepFollowsTheRepositorySetNow() {
+        val waiting = sentAt(1, now - 60, "octo/vault@main")
+        val untargeted = sentAt(2, now - 60)
+        val queued = store.add(capture(hex = "00000003", now = now))
+        val delivered = sentAt(4, now - 60, "octo/vault@main").copy(deliveredAt = now, deliveredTo = "x")
+        val all = listOf(waiting, untargeted, queued, delivered)
+        fun keys(target: String?) = ProcessingCheck.computerStepKeys(all, target, now)
+
+        assertEquals(all.map { it.key }.toSet(), keys("octo/vault@main"))
+        // No receipt was ever seen in the new repository: only what already arrived keeps the step.
+        assertEquals(setOf(delivered.key), keys("octo/other@main"))
+        assertEquals(setOf(delivered.key), keys(null))
+
+        // Once the new repository has had a receipt, captures sent to the old one still do not get the step.
+        val there = sentAt(5, now - 60, "octo/other@main").copy(deliveredAt = now, deliveredTo = "x")
+        assertEquals(
+            setOf(untargeted.key, queued.key, delivered.key, there.key),
+            ProcessingCheck.computerStepKeys(all + there, "octo/other@main", now),
+        )
+    }
+
+    @Test
+    fun theTargetIsReadFromTheSettingsWithoutAToken() {
+        assertEquals("octo/vault@main", ProcessingCheck.targetOf("octo/vault", "main"))
+        assertNull(ProcessingCheck.targetOf("", "main"))
+    }
+
+    @Test
+    fun aRecentCaptureWhoseErrorWasSeenIsStillAskedAboutOften() {
+        val r = sent()
+        store.markProcessingFailed(r.key)
+        val transport = FakeTransport()
+        ProcessingCheck.run(store, TEST_CONFIG, transport, now)
+        ProcessingCheck.run(store, TEST_CONFIG, transport, now + 60)
+        assertEquals(listOf(receiptPath, receiptPath), transport.gets)
+    }
+
+    private fun oldCaptures(count: Int) =
+        repeat(count) { i -> sentAt(i + 1, now - 10L * 24 * 60 * 60 - i) }
+
+    @Test
+    fun aReceiptForAnOldCaptureRaisesTheOldQuotaForThatRun() {
+        oldCaptures(30)
+        val transport = FakeTransport()
+        transport.getOverride = { path ->
+            val id = path.substringAfterLast('/').removeSuffix(".json")
+            val content = Base64.getEncoder().encodeToString(receipt(id = id).toByteArray())
+            Reply.Http(200, Json.stringify(mapOf("content" to content)))
+        }
+        assertEquals(20, ProcessingCheck.run(store, TEST_CONFIG, transport, now))
+        assertEquals(20, transport.gets.size)
+    }
+
+    @Test
+    fun withoutAnOldReceiptTheOldQuotaStaysSmall() {
+        oldCaptures(30)
+        val transport = FakeTransport()
+        ProcessingCheck.run(store, TEST_CONFIG, transport, now)
+        assertEquals(5, transport.gets.size)
+    }
+
+    @Test
+    fun aCheckTimeInTheFutureDoesNotHoldBackAnOldCapture() {
+        oldCaptures(6)
+        val ahead = store.list().first { it.dirName.endsWith("-00000006") } // the oldest: first in line
+        store.markProcessingChecked(listOf(ahead.key), now + 24 * 60 * 60) // the clock was set back since
+        val transport = FakeTransport()
+        ProcessingCheck.run(store, TEST_CONFIG, transport, now)
+        assertTrue(".snapvault/delivered/00000006.json" in transport.gets)
     }
 
     @Test

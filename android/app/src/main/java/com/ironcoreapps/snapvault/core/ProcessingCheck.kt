@@ -18,7 +18,8 @@ import com.ironcoreapps.snapvault.data.Settings
  * run stops at the first problem that would hit every other request too. Captures are visited in
  * rotation (least recently checked first), so a busy queue cannot starve the older ones. Captures too
  * old for an error check wait for a receipt only; they have their own small quota and are asked about
- * less often, so they never delay an error message.
+ * less often, so they never delay an error message. The quota grows for a run that finds an old receipt:
+ * the computer was probably off for days and more are waiting.
  */
 object ProcessingCheck {
 
@@ -28,6 +29,7 @@ object ProcessingCheck {
     private const val MAX_RECEIPT_AGE_SECONDS = 30L * 24 * 60 * 60
     private const val MAX_PER_RUN = 10
     private const val MAX_OLD_PER_RUN = 5
+    private const val MAX_OLD_BACKLOG_PER_RUN = 20
     private const val OLD_INTERVAL_SECONDS = 15L * 60
 
     /** Call from an IO dispatcher. Returns how many captures changed. */
@@ -41,13 +43,18 @@ object ProcessingCheck {
         val target = CaptureUploader.targetOf(config)
         val (recent, older) = store.list()
             .filter { it.isSent && (wantsReceipt(it, target, now) || wantsErrorCheck(it, now)) }
-            .sortedWith(compareBy({ it.lastCheckedAt }, { it.createdAt }))
-            .partition { wantsErrorCheck(it, now) }
+            // A check time in the future means the clock was set back: it says nothing.
+            .sortedWith(compareBy({ if (it.lastCheckedAt > now) 0L else it.lastCheckedAt }, { it.createdAt }))
+            .partition { age(it, now) < MAX_AGE_SECONDS }
         val candidates = recent.take(MAX_PER_RUN) +
-            older.filter { now - it.lastCheckedAt >= OLD_INTERVAL_SECONDS }.take(MAX_OLD_PER_RUN)
+            older.filter { now - it.lastCheckedAt !in 0 until OLD_INTERVAL_SECONDS }.take(MAX_OLD_BACKLOG_PER_RUN)
         var changed = 0
+        var oldAsked = 0
+        var oldQuota = MAX_OLD_PER_RUN
         val visited = ArrayList<String>()
         for (record in candidates) {
+            val old = age(record, now) >= MAX_AGE_SECONDS
+            if (old && oldAsked++ >= oldQuota) break // Old ones come last.
             if (wantsReceipt(record, target, now)) {
                 val reply = transport.getContents(config, DeliveryReceipt.path(record.captureId))
                 if (mustStop(reply)) break
@@ -56,6 +63,7 @@ object ProcessingCheck {
                 if (receipt != null) {
                     store.markDelivered(record.key, receipt.deliveredAt, receipt.consumer)
                     changed++
+                    if (old) oldQuota = MAX_OLD_BACKLOG_PER_RUN
                     continue // Delivered means processed: there is no error to look for.
                 }
             }
@@ -83,18 +91,25 @@ object ProcessingCheck {
         !record.isDelivered && (record.target == null || CaptureUploader.sameTarget(record.target, target)) &&
             age(record, now) < MAX_RECEIPT_AGE_SECONDS
 
+    /** The repository set now, as a record's target; null while none is set. Does not touch the token. */
+    fun targetOf(repository: String, branch: String): String? =
+        RepoSpec.parse(repository)?.let { CaptureUploader.targetOf(RepoConfig(it.first, it.second, branch, "")) }
+
     /**
      * Keys of the captures whose status shows the "on your computer" step: those that got there, and those
-     * that still can because their repository has had a receipt before. Without any receipt nobody sees it.
+     * that still can because the repository set now ([target]) has had a receipt before and is where they
+     * are or will be. Without any receipt nobody sees it.
      */
-    fun computerStepKeys(records: List<QueueRecord>, now: Long): Set<String> {
+    fun computerStepKeys(records: List<QueueRecord>, target: String?, now: Long): Set<String> {
         val served = records.filter { it.isDelivered }
-        if (served.isEmpty()) return emptySet()
-        val targets = served.mapNotNull { it.target }.distinct()
+        val servedTargets = served.mapNotNull { it.target }
+        // Receipts of captures stored without a target cannot be placed: if there are only those, they count.
+        val seenHere = target != null && served.isNotEmpty() &&
+            (servedTargets.isEmpty() || servedTargets.any { CaptureUploader.sameTarget(it, target) })
         return records.filter { r ->
-            r.isDelivered || !r.isSent || (
-                age(r, now) < MAX_RECEIPT_AGE_SECONDS &&
-                    (r.target == null || targets.isEmpty() || targets.any { CaptureUploader.sameTarget(it, r.target) })
+            r.isDelivered || seenHere && (
+                !r.isSent || age(r, now) < MAX_RECEIPT_AGE_SECONDS &&
+                    (r.target == null || CaptureUploader.sameTarget(r.target, target.orEmpty()))
                 )
         }.mapTo(HashSet()) { it.key }
     }

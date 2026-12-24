@@ -71,6 +71,7 @@ fun QueueScreen(
     busy: Boolean,
     newNote: () -> Unit,
     open: (String) -> Unit,
+    target: String?,
 ) {
     var unsentOnly by rememberSaveable { mutableStateOf(false) }
     Scaffold(
@@ -155,7 +156,7 @@ fun QueueScreen(
                     if (shown.isEmpty()) {
                         Text(stringResource(R.string.no_unsent), color = Palette.muted, style = MaterialTheme.typography.bodyMedium)
                     }
-                    val computerStep = ProcessingCheck.computerStepKeys(records, System.currentTimeMillis() / 1000)
+                    val computerStep = ProcessingCheck.computerStepKeys(records, target, System.currentTimeMillis() / 1000)
                     LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding = PaddingValues(bottom = 96.dp),

@@ -98,10 +98,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             SnapvaultTheme {
                 val detail = detailKey?.let { key -> records.firstOrNull { it.key == key } }
+                // Plain preferences, cheap to read; leaving Settings recomposes this.
+                val target = ProcessingCheck.targetOf(settings.repository, settings.branch)
                 if (detail != null) {
                     RecordDetailScreen(
                         record = detail,
-                        showComputer = detail.key in ProcessingCheck.computerStepKeys(records, System.currentTimeMillis() / 1000),
+                        showComputer = detail.key in ProcessingCheck.computerStepKeys(records, target, System.currentTimeMillis() / 1000),
                         back = { detailKey = null },
                     )
                 } else if (noteDraft.open) {
@@ -150,6 +152,7 @@ class MainActivity : ComponentActivity() {
                         busy = records.any { it.status == Status.SENDING },
                         newNote = { noteDraft.show() },
                         open = { detailKey = it },
+                        target = target,
                     )
                 }
             }
