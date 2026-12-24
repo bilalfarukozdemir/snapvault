@@ -34,6 +34,10 @@ and branch, one `PUT /repos/{owner}/{repo}/contents/{path}` per file, commit mes
   puts those captures back in the queue.
 - **Processing errors:** if the Action leaves an `ERROR.md` in a capture's inbox folder, the
   capture is flagged in the list.
+- **On your computer:** if a program on your computer collects the notes and commits
+  [delivery receipts](../SPEC.md#delivery-receipts-optional), the capture gets a third step with the
+  time. The app looks for a receipt while it is open, for 30 days after the upload. Without such a
+  program the step is not shown.
 
 ## Install the signed APK
 

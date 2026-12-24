@@ -33,7 +33,7 @@ import com.ironcoreapps.snapvault.data.Status
 /** Details of one capture — read-only; text can be selected and copied. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RecordDetailScreen(record: QueueRecord, back: () -> Unit) {
+fun RecordDetailScreen(record: QueueRecord, showComputer: Boolean, back: () -> Unit) {
     BackHandler(onBack = back)
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -59,13 +59,13 @@ fun RecordDetailScreen(record: QueueRecord, back: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Panel {
-                StatusIndicator(record)
+                StatusIndicator(record, showComputer)
                 Text(
                     stringResource(
                         when (record.status) {
                             Status.PENDING -> R.string.explain_pending
                             Status.SENDING -> R.string.explain_sending
-                            Status.SENT -> R.string.explain_sent
+                            Status.SENT -> if (record.isDelivered) R.string.explain_delivered else R.string.explain_sent
                             Status.ERROR -> R.string.explain_error
                         },
                     ),
@@ -75,6 +75,9 @@ fun RecordDetailScreen(record: QueueRecord, back: () -> Unit) {
                 Line(stringResource(R.string.detail_id), record.captureId)
                 Line(stringResource(R.string.detail_created), Format.time(record.createdAt * 1000))
                 record.sentAt?.let { Line(stringResource(R.string.detail_uploaded), Format.time(it * 1000)) }
+                record.deliveredAt?.let {
+                    Line(stringResource(R.string.status_on_computer), "${Format.time(it * 1000)} (${record.deliveredTo})")
+                }
                 if (record.attempts > 1) Line(stringResource(R.string.detail_attempts), "${record.attempts}")
                 record.errorKind?.let {
                     Text(failureText(it, record.errorDetail), color = Palette.red, style = MaterialTheme.typography.bodySmall)

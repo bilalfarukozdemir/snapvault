@@ -1,10 +1,12 @@
 package com.ironcoreapps.snapvault.data
 
 import com.ironcoreapps.snapvault.core.FakeTransport
+import com.ironcoreapps.snapvault.core.Json
 import com.ironcoreapps.snapvault.core.ProcessingCheck
 import com.ironcoreapps.snapvault.core.Reply
 import com.ironcoreapps.snapvault.core.TEST_CONFIG
 import java.io.File
+import java.util.Base64
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import org.junit.Assert.assertEquals
@@ -212,13 +214,13 @@ class QueueStoreTest {
 
         ProcessingCheck.run(store, TEST_CONFIG, transport, now)
         seen += transport.gets
-        assertEquals(10, transport.gets.size)
+        assertEquals("ten captures, one receipt and one error request each", 20, transport.gets.size)
 
         transport.gets.clear()
         ProcessingCheck.run(store, TEST_CONFIG, transport, now + 60)
         seen += transport.gets
 
-        assertEquals("every capture was looked at within two runs", keys.size, seen.size)
+        assertEquals("every capture was looked at within two runs", keys.size * 2, seen.size)
         // an old capture is not starved: it was checked before any repeat
         assertTrue(transport.gets.any { it.contains("-0000000d/") })
     }
@@ -234,6 +236,106 @@ class QueueStoreTest {
         assertTrue(store.get(r.key)!!.processingFailed)
         transport.gets.clear()
         assertEquals(0, ProcessingCheck.run(store, TEST_CONFIG, transport, now))
+        assertEquals("only the receipt is still looked for", listOf(receiptPath), transport.gets)
+    }
+
+    // ---- delivery receipts ------------------------------------------------------------------
+
+    private val receiptPath = ".snapvault/delivered/a1b2c3d4.json"
+    private val now = System.currentTimeMillis() / 1000
+
+    private fun receipt(id: String = "a1b2c3d4", time: String = "2026-01-01T13:00:00Z", consumer: String = "\"my-sync\"") =
+        """{"schema_version": 1, "id": "$id", "delivered_at": "$time", "consumer": $consumer}"""
+
+    /** Answers like the Contents API: Base64 in lines of 60 characters. */
+    private fun transportWith(receipt: String) = FakeTransport().apply {
+        val content = Base64.getMimeEncoder(60, "\n".toByteArray()).encodeToString(receipt.toByteArray())
+        getOverride = { if (it == receiptPath) Reply.Http(200, Json.stringify(mapOf("content" to content))) else null }
+    }
+
+    private fun sent(): QueueRecord = store.markSent(store.add(capture(now = now - 60)).key)!!
+
+    @Test
+    fun aReceiptMarksTheCaptureDeliveredAndEndsTheChecks() {
+        val r = sent()
+        store.markProcessingFailed(r.key) // failed at first, fixed later
+        val transport = transportWith(receipt())
+        assertEquals(1, ProcessingCheck.run(store, TEST_CONFIG, transport, now))
+        val back = store.get(r.key)!!
+        assertTrue(back.isDelivered)
+        assertFalse(back.processingFailed)
+        assertEquals(1_767_272_400L, back.deliveredAt)
+        assertEquals("my-sync", back.deliveredTo)
+        transport.gets.clear()
+        assertEquals(0, ProcessingCheck.run(store, TEST_CONFIG, transport, now))
         assertTrue(transport.gets.isEmpty())
+    }
+
+    @Test
+    fun aMissingReceiptChangesNothing() {
+        val r = sent()
+        assertEquals(0, ProcessingCheck.run(store, TEST_CONFIG, FakeTransport(), now))
+        assertEquals(r.copy(lastCheckedAt = now), store.get(r.key))
+    }
+
+    @Test
+    fun malformedReceiptsAreIgnored() {
+        val r = sent()
+        val bad = listOf(
+            "", "not json", "[]", "{}",
+            receipt(id = "0badf00d"),
+            receipt(time = "yesterday"),
+            receipt(time = "2026-13-01T13:00:00Z"),
+            receipt(consumer = "\"\""),
+            receipt(consumer = "7"),
+            receipt().replace("\"schema_version\": 1", "\"schema_version\": 2"),
+        )
+        for (text in bad) {
+            assertEquals(text, 0, ProcessingCheck.run(store, TEST_CONFIG, transportWith(text), now))
+            val back = store.get(r.key)!!
+            assertFalse(text, back.isDelivered)
+            assertFalse(text, back.processingFailed)
+        }
+    }
+
+    @Test
+    fun receiptsAreLookedForLongerThanErrorsButNotForever() {
+        sent()
+        val day = 24L * 60 * 60
+        val transport = FakeTransport()
+        ProcessingCheck.run(store, TEST_CONFIG, transport, now + 10 * day)
+        assertEquals(listOf(receiptPath), transport.gets)
+        transport.gets.clear()
+        ProcessingCheck.run(store, TEST_CONFIG, transport, now + 31 * day)
+        assertTrue(transport.gets.isEmpty())
+    }
+
+    @Test
+    fun aReceiptInAnotherRepositoryDoesNotCount() {
+        val r = sent()
+        store.update(r.copy(target = "someone/else@main"))
+        val transport = transportWith(receipt())
+        ProcessingCheck.run(store, TEST_CONFIG, transport, now)
+        assertFalse(receiptPath in transport.gets)
+        assertFalse(store.get(r.key)!!.isDelivered)
+    }
+
+    @Test
+    fun aRefusedSignInStopsTheRun() {
+        repeat(3) { i -> store.markSent(store.add(capture(hex = "%08x".format(i + 1), now = now - 60)).key) }
+        val transport = FakeTransport()
+        transport.getOverride = { Reply.SignInRefused("no") }
+        ProcessingCheck.run(store, TEST_CONFIG, transport, now)
+        assertEquals(1, transport.gets.size)
+    }
+
+    @Test
+    fun onlyAuthorizationAndRateLimitRepliesAreFinal() {
+        for (reply in listOf(Reply.Http(401), Reply.Http(403), Reply.Http(429, rateLimited = true))) {
+            assertTrue("$reply", ProcessingCheck.isFinal(reply))
+        }
+        for (reply in listOf(Reply.Http(200), Reply.Http(404), Reply.Http(500), Reply.NetworkError("offline"))) {
+            assertFalse("$reply", ProcessingCheck.isFinal(reply))
+        }
     }
 }

@@ -154,12 +154,13 @@ fun QueueScreen(
                     if (shown.isEmpty()) {
                         Text(stringResource(R.string.no_unsent), color = Palette.muted, style = MaterialTheme.typography.bodyMedium)
                     }
+                    val showComputer = records.any { it.isDelivered }
                     LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding = PaddingValues(bottom = 96.dp),
                     ) {
                         items(shown, key = { it.key }) { record ->
-                            RecordCard(record, delete, retry, busy, open)
+                            RecordCard(record, showComputer, delete, retry, busy, open)
                         }
                     }
                 }
@@ -171,6 +172,7 @@ fun QueueScreen(
 @Composable
 private fun RecordCard(
     record: QueueRecord,
+    showComputer: Boolean,
     delete: (String) -> Unit,
     retry: (String) -> Unit,
     busy: Boolean,
@@ -198,7 +200,7 @@ private fun RecordCard(
                 }
             }
             Text(subtitle(record), color = Palette.muted, style = MaterialTheme.typography.bodySmall)
-            StatusIndicator(record)
+            StatusIndicator(record, showComputer)
             if (record.note.isNotBlank()) {
                 Text(stringResource(R.string.label_note, record.note), style = MaterialTheme.typography.bodySmall)
             }
@@ -254,10 +256,17 @@ private fun subtitle(record: QueueRecord): String {
     return "${Format.time(record.createdAt * 1000)} · $kinds$size"
 }
 
-/** Queued/Sending/Error → In repo. Reached steps are filled; the current one is bold. */
+/**
+ * Queued/Sending/Error → In repo → On computer. Reached steps are filled; the current one is bold.
+ * [showComputer]: the last step exists only for users whose computer leaves delivery receipts.
+ */
 @Composable
-internal fun StatusIndicator(record: QueueRecord) {
-    val step = if (record.status == Status.SENT) 1 else 0
+internal fun StatusIndicator(record: QueueRecord, showComputer: Boolean) {
+    val step = when {
+        record.isDelivered -> 2
+        record.isSent -> 1
+        else -> 0
+    }
     val first = stringResource(
         when (record.status) {
             Status.ERROR -> R.string.status_error
@@ -265,13 +274,17 @@ internal fun StatusIndicator(record: QueueRecord) {
             else -> R.string.status_queued
         },
     )
-    val labels = listOf(first, stringResource(R.string.status_in_repo))
+    val labels = listOfNotNull(
+        first,
+        stringResource(R.string.status_in_repo),
+        if (showComputer) stringResource(R.string.status_on_computer) else null,
+    )
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         labels.forEachIndexed { i, label ->
             val color = when {
                 i == 0 && record.status == Status.ERROR -> Palette.red
                 i > step -> Palette.muted.copy(alpha = 0.45f)
-                step == 1 -> Palette.green
+                step >= 1 -> Palette.green
                 else -> Palette.amber
             }
             if (i > 0) {

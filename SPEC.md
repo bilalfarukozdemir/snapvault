@@ -103,3 +103,31 @@ uses the URL host and a shortened path component. The default HTTP
 User-Agent is `snapvault/<version> (+https://github.com/bilalfarukozdemir/snapvault)`
 (version is dev when package metadata is unavailable). It can be overridden
 with the user_agent configuration field.
+
+## Delivery receipts (optional)
+
+A program that copies finished captures out of the repository, for example to a
+folder on a computer, may commit `.snapvault/delivered/<id>.json` for each
+capture it has safely stored:
+
+```json
+{
+  "schema_version": 1,
+  "id": "a1b2c3d4",
+  "delivered_at": "2026-01-01T13:00:00Z",
+  "consumer": "my-sync"
+}
+```
+
+`delivered_at` is the UTC time at which the capture was stored and `consumer` is
+a nonempty name for the program. The shape is
+[delivery.schema.json](spec/delivery.schema.json). Commit a receipt only after
+`.snapvault/processed/<id>.json` exists and the copy is complete, never change it
+afterwards, and put all receipts of one run in a single commit. The consumer
+needs write access to the repository contents. Receipts do not start the
+processing Action.
+
+Clients may show a capture with a valid receipt as delivered. Clients must
+ignore a malformed receipt and must not present a missing one as an error. The
+Android app looks for a receipt for 30 days after the upload, so older receipts
+may be deleted.

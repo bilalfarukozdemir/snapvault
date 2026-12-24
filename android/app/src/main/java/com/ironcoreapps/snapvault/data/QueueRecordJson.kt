@@ -28,6 +28,8 @@ object QueueRecordJson {
         m["target_ids"] = r.targetIds
         m["manifest_b64"] = r.manifestB64
         m["last_checked_at"] = r.lastCheckedAt
+        m["delivered_at"] = r.deliveredAt
+        m["delivered_to"] = r.deliveredTo
         m["files"] = r.files.map { f ->
             linkedMapOf<String, Any?>(
                 "name" to f.name,
@@ -87,6 +89,8 @@ object QueueRecordJson {
                 .mapNotNull { (k, v) -> if (k is String && v is String) k to v else null }.toMap(),
             manifestB64 = m["manifest_b64"] as? String,
             lastCheckedAt = (m["last_checked_at"] as? Number)?.toLong() ?: 0L,
+            deliveredAt = (m["delivered_at"] as? Number)?.toLong(),
+            deliveredTo = m["delivered_to"] as? String,
         )
     }.getOrNull()
 }

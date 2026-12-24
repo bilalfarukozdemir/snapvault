@@ -99,7 +99,11 @@ class MainActivity : ComponentActivity() {
             SnapvaultTheme {
                 val detail = detailKey?.let { key -> records.firstOrNull { it.key == key } }
                 if (detail != null) {
-                    RecordDetailScreen(record = detail, back = { detailKey = null })
+                    RecordDetailScreen(
+                        record = detail,
+                        showComputer = records.any { it.isDelivered },
+                        back = { detailKey = null },
+                    )
                 } else if (noteDraft.open) {
                     NoteScreen(
                         saving = noteDraft.busy,
@@ -208,8 +212,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun checkProcessing() {
-        val flagged = withContext(Dispatchers.IO) { runCatching { ProcessingCheck.run(applicationContext) }.getOrDefault(0) }
-        if (flagged > 0) refresh()
+        val changed = withContext(Dispatchers.IO) { runCatching { ProcessingCheck.run(applicationContext) }.getOrDefault(0) }
+        if (changed > 0) refresh()
     }
 
     /** Shows what the last check found, and asks GitHub again when that is more than a day old. */

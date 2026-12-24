@@ -37,6 +37,7 @@
     <string name="status_sending">Gönderiliyor</string>
     <string name="status_error">Hata</string>
     <string name="status_in_repo">Depoda</string>
+    <string name="status_on_computer">Bilgisayarda</string>
 
     <string name="type_text">metin</string>
     <string name="type_image">görsel</string>
@@ -59,6 +60,7 @@
     <string name="explain_pending">Telefonda sırada bekliyor; bağlantı gelince gider.</string>
     <string name="explain_sending">Şu an gönderiliyor.</string>
     <string name="explain_sent">Deponun inbox/ klasöründe. GitHub Action bunu nota çevirir.</string>
+    <string name="explain_delivered">Bilgisayarına ulaştı.</string>
     <string name="explain_error">Gönderilemedi. Listeden \"Tekrar dene\".</string>
 
     <string name="note_title">Yeni not</string>

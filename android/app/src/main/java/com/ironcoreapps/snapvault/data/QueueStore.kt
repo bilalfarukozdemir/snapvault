@@ -192,6 +192,11 @@ class QueueStore(private val root: File) {
 
     fun markProcessingFailed(key: String): QueueRecord? = modify(key) { it.copy(processingFailed = true) }
 
+    /** A delivery receipt also proves that processing succeeded in the end, so an earlier failure flag goes away. */
+    fun markDelivered(key: String, deliveredAt: Long, consumer: String): QueueRecord? = modify(key) {
+        it.copy(deliveredAt = deliveredAt, deliveredTo = consumer, processingFailed = false)
+    }
+
     /** Remembers when the processing check last looked at these records (rotation). */
     fun markProcessingChecked(keys: Collection<String>, nowSeconds: Long): Unit = synchronized(LOCK) {
         for (key in keys) modify(key) { it.copy(lastCheckedAt = nowSeconds) }

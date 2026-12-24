@@ -39,6 +39,7 @@
     <string name="status_sending">Enviando</string>
     <string name="status_error">Error</string>
     <string name="status_in_repo">En el repo</string>
+    <string name="status_on_computer">En tu ordenador</string>
 
     <string name="type_text">texto</string>
     <string name="type_image">imagen</string>
@@ -62,6 +63,7 @@
     <string name="explain_pending">Espera en este teléfono; saldrá cuando haya conexión.</string>
     <string name="explain_sending">Se está subiendo en este momento.</string>
     <string name="explain_sent">Está en la carpeta inbox/ del repositorio. La GitHub Action la convierte en una nota.</string>
+    <string name="explain_delivered">Guardada en tu ordenador.</string>
     <string name="explain_error">No se subió. Usa \"Reintentar\" en la lista.</string>
 
     <!-- Note screen -->

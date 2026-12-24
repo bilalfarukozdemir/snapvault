@@ -89,6 +89,10 @@ data class QueueRecord(
     val manifestB64: String? = null,
     /** Last time [ProcessingCheck][com.ironcoreapps.snapvault.core.ProcessingCheck] looked at this record (epoch s). */
     val lastCheckedAt: Long = 0,
+    /** From the delivery receipt: when a program on the user's computer stored the capture (epoch s). */
+    val deliveredAt: Long? = null,
+    /** From the delivery receipt: the name of that program. */
+    val deliveredTo: String? = null,
 ) {
     /** Directory below `inbox/`. */
     val dirName: String get() = CaptureId.dirName(createdAt, captureId)
@@ -104,6 +108,8 @@ data class QueueRecord(
     val totalBytes: Long get() = files.sumOf { it.size }
 
     val isSent: Boolean get() = status == Status.SENT
+
+    val isDelivered: Boolean get() = isSent && deliveredAt != null
 
     val anythingUploaded: Boolean get() = files.any { it.uploaded } || manifestUploaded || readyUploaded
 
