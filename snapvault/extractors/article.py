@@ -62,7 +62,8 @@ class Element:
     @cached_property
     def concealed(self):
         """Hidden by the page itself. Browsers can still find and open "until-found" content."""
-        return "hidden" in self.attrs and (
+        # Some pages hide <html> or <body> until a script runs. Scripts never run here.
+        return self.tag not in {"html", "body"} and "hidden" in self.attrs and (
             (self.attrs["hidden"] or "").strip().lower() != "until-found")
 
 
