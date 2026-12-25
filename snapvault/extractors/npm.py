@@ -1,4 +1,4 @@
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 from snapvault.models import Note, fallback_title, fetch_warning
 from snapvault.render import Link, Paragraph, Text
@@ -11,7 +11,7 @@ def _package_name(url):
     parts = urlsplit(url)
     if parts.hostname not in _HOSTS:
         return None
-    segments = [segment for segment in parts.path.split("/") if segment]
+    segments = [segment for segment in unquote(parts.path).split("/") if segment]
     if len(segments) >= 2 and segments[0] == "package":
         if segments[1].startswith("@") and len(segments) >= 3:
             return f"{segments[1]}/{segments[2]}"
