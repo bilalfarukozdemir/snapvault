@@ -248,6 +248,16 @@ def test_page_behind_an_open_dialog_is_kept(html):
     assert parse_article(html)[1] == "whole page"
 
 
+@pytest.mark.parametrize("html", [
+    "<body hidden><main><p>whole page</p></main></body>",
+    "<html hidden><body><main><p>whole page</p></main></body></html>",
+    "<body hidden><p>whole page</p></body>",
+    "<body hidden><main><p>whole page</p><p hidden>secret</p></main></body>",
+])
+def test_page_hidden_until_its_script_runs_is_kept(html):
+    assert parse_article(html)[1] == "whole page"
+
+
 def test_article_blocks_inside_wrappers():
     _, body = parse_article(
         "<main><table><tr><td><pre>code</pre></td></tr></table>"
