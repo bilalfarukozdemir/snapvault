@@ -115,6 +115,32 @@ final class CaptureTests: XCTestCase {
         XCTAssertThrowsError(try tooBig.jsonData())
     }
 
+    func testBracketedHostsAndPythonWhitespace() throws {
+        let id = try identity("a1b2c3d8"), client = try client()
+        for invalid in ["https://[face]/", "https://[:::]/", "https://[1.2.3.4]/",
+                        "https://[face]/\u{0301}@x",
+                        "https://[face]@x/", "https://foo[bar@x/", "https://face]@x/",
+                        "https://foo[bar@[::1]/", "https://example.org/a\u{001c}b", "https://example.org/a\u{001d}b",
+                        "https://example.org/a\u{001e}b", "https://example.org/a\u{001f}b"] {
+            XCTAssertThrowsError(try CaptureManifest(identity: id, client: client, content: .url(invalid)),
+                                 invalid.debugDescription)
+        }
+        for valid in ["https://[::1]:8080/a", "http://[::ffff:192.0.2.1]/",
+                      "https://user@[2001:db8::1]:443/path", "https://example.org/a?b=c",
+                      "https://%5Bface%5D@x/", "https://%5Bface%5D@[::ffff:192.0.2.1]:443/path"] {
+            XCTAssertNoThrow(try CaptureManifest(identity: id, client: client, content: .url(valid)))
+        }
+        if let output = ProcessInfo.processInfo.environment["SNAPVAULT_SCHEMA_FIXTURE_DIR"] {
+            let capture = try CaptureManifest(identity: id, client: client,
+                content: .url("https://%5Bface%5D@[::ffff:192.0.2.1]:443/path"))
+            let folder = URL(fileURLWithPath: output, isDirectory: true)
+                .appendingPathComponent(id.folderName, isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try capture.jsonData().write(to: folder.appendingPathComponent("capture.json"))
+            try Data().write(to: folder.appendingPathComponent("READY"))
+        }
+    }
+
     func testSanitizesAndUniquifiesAttachmentNames() {
         for invalid in ["", ".", "..", "foo/bar", "foo\\bar", "a\u{0}b", "a\n", "x\u{7f}",
                         "CAPTURE.JSON", "Ready", "error.MD", String(repeating: "é", count: 128)] {
@@ -131,6 +157,53 @@ final class CaptureTests: XCTestCase {
         XCTAssertNotEqual(names[0], names[1])
         let tricky = "ready" + String(repeating: ".", count: 220) + "suffix"
         XCTAssertTrue(AttachmentNames.isValid(AttachmentNames.sanitize(tricky)))
+    }
+
+    func testCyrillicCaseFoldCollisionsAndProcessorCompatibility() throws {
+        // Python casefold maps these historic Cyrillic small letters to the
+        // corresponding ordinary Cyrillic letters, including two forms of te.
+        let pairs = [
+            ("\u{1c80}", "\u{0432}"), ("\u{1c81}", "\u{0434}"),
+            ("\u{1c82}", "\u{043e}"), ("\u{1c83}", "\u{0441}"),
+            ("\u{1c84}", "\u{0442}"), ("\u{1c85}", "\u{0442}"),
+            ("\u{1c86}", "\u{044a}"), ("\u{1c87}", "\u{0463}"),
+            ("\u{1c88}", "\u{a64b}")
+        ]
+        var rawNames: [String] = []
+        let id = try identity("a1b2c3d7"), client = try client()
+        for (historic, ordinary) in pairs {
+            let variant = historic + "ß.txt", equivalent = ordinary.uppercased() + "SS.TXT"
+            XCTAssertEqual(AttachmentNames.caseKey(historic + ".txt"),
+                           AttachmentNames.caseKey(ordinary + ".txt"))
+            XCTAssertEqual(AttachmentNames.caseKey(variant), AttachmentNames.caseKey(equivalent))
+            XCTAssertThrowsError(try CaptureManifest(identity: id, client: client, content: .file,
+                files: [file(variant), file(equivalent)]))
+            rawNames.append(contentsOf: [variant, equivalent])
+        }
+        XCTAssertEqual(AttachmentNames.caseKey("\u{1c84}.txt"), AttachmentNames.caseKey("\u{1c85}.txt"))
+        // Do not accidentally introduce a dotless-i collision via uppercasing.
+        XCTAssertNotEqual(AttachmentNames.caseKey("ı.txt"), AttachmentNames.caseKey("i.txt"))
+        rawNames.append(contentsOf: ["ı.txt", "i.txt"])
+
+        let names = AttachmentNames.uniqueAll(rawNames)
+        XCTAssertEqual(names.count, rawNames.count)
+        XCTAssertEqual(names.first, rawNames.first) // Preserve the original historic letter.
+        XCTAssertEqual(Set(names.map(AttachmentNames.caseKey)).count, names.count)
+        XCTAssertTrue(names.allSatisfy(AttachmentNames.isValid))
+        let capture = try CaptureManifest(identity: id, client: client, content: .file,
+            files: names.map { try file($0) })
+
+        // The integration check validates the real fixture with Python's casefold.
+        if let output = ProcessInfo.processInfo.environment["SNAPVAULT_SCHEMA_FIXTURE_DIR"] {
+            let folder = URL(fileURLWithPath: output, isDirectory: true)
+                .appendingPathComponent(id.folderName, isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try capture.jsonData().write(to: folder.appendingPathComponent("capture.json"))
+            for name in names {
+                try Data("abc".utf8).write(to: folder.appendingPathComponent(name))
+            }
+            try Data().write(to: folder.appendingPathComponent("READY"))
+        }
     }
 
     func testStreamingHashAndSize() throws {
