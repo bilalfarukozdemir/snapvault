@@ -8,7 +8,7 @@ PRIORITY = 10
 
 def matches(capture):
     return capture["kind"] == "url" and urlsplit(capture["url"]).hostname in {
-        "youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"
+        "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"
     }
 
 
