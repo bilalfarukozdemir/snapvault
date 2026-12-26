@@ -42,24 +42,26 @@ def http_error(status):
     return requests.HTTPError(response=response)
 
 
-def run(tmp_path, result, url=URL, country="us"):
+def run(tmp_path, result, url=URL, country="us", **extra):
     http = HTTP(result)
     note, source = extract({"kind": "url", "url": url}, Context(tmp_path, http))
     assert source == "app_store"
     assert http.calls == [
-        ("https://itunes.apple.com/lookup", {"id": "123456789", "country": country})
+        ("https://itunes.apple.com/lookup", {"id": "123456789", "country": country, **extra})
     ]
     return note, render_blocks(note.blocks)
 
 
-@pytest.mark.parametrize("url,country", [
-    (URL, "us"),
-    (URL + "/", "us"),
-    ("https://apps.apple.com/tr/app/id123456789?l=tr", "tr"),
-    ("https://apps.apple.com/GB/app/sample-app/id123456789?ct=test", "gb"),
+@pytest.mark.parametrize("url,country,extra", [
+    (URL, "us", {}),
+    (URL + "/", "us", {}),
+    ("https://apps.apple.com/app/id123456789", "us", {}),
+    ("https://apps.apple.com/app/sample-app/id123456789", "us", {}),
+    ("https://apps.apple.com/tr/app/id123456789?l=tr", "tr", {"lang": "tr_tr"}),
+    ("https://apps.apple.com/GB/app/sample-app/id123456789?ct=test", "gb", {}),
 ])
-def test_app(tmp_path, url, country):
-    note, body = run(tmp_path, FIXTURE.read_text(), url, country)
+def test_app(tmp_path, url, country, extra):
+    note, body = run(tmp_path, FIXTURE.read_text(), url, country, **extra)
     assert note.title == "Sample App"
     assert note.metadata == {"developer": "Example Developer", "genre": "Productivity"}
     assert "A sample app for organizing notes &amp; tasks." in body

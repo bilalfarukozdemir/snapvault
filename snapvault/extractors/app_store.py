@@ -5,7 +5,9 @@ from snapvault.models import Note, fallback_title, fetch_warning
 from snapvault.render import Link, Paragraph, Text
 
 PRIORITY = 10
-APP = re.compile(r"/([a-zA-Z]{2})/app/(?:[^/]+/)?id([1-9][0-9]*)/?")
+# The lookup service answers in English for these storefronts unless asked otherwise.
+LANGUAGES = {"tr": "tr_tr"}
+APP = re.compile(r"(?:/([a-zA-Z]{2}))?/app/(?:[^/]+/)?id([1-9][0-9]*)/?")
 
 
 def app_id(url):
@@ -23,7 +25,8 @@ def app_id(url):
     except ValueError:
         return None
     match = APP.fullmatch(parts.path)
-    return (match[1].lower(), match[2]) if match else None
+    # Apple redirects links without a country to a storefront; use the US one.
+    return ((match[1] or "us").lower(), match[2]) if match else None
 
 
 def matches(capture):
@@ -34,8 +37,11 @@ def extract(capture, ctx):
     url = capture["url"]
     country, aid = app_id(url)
     fallback = Note(fallback_title(url), [Paragraph([Link("Open in App Store", url)])])
+    params = {"id": aid, "country": country}
+    if country in LANGUAGES:
+        params["lang"] = LANGUAGES[country]
     try:
-        fetched = ctx.get("https://itunes.apple.com/lookup", params={"id": aid, "country": country})
+        fetched = ctx.get("https://itunes.apple.com/lookup", params=params)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         fallback.warnings.append(fetch_warning(exc))
         return fallback
