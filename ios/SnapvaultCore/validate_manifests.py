@@ -10,14 +10,17 @@ from snapvault.processor import validate
 
 schema = Path(__file__).resolve().parents[2] / "spec" / "capture.schema.json"
 validator = Draft202012Validator(json.loads(schema.read_text()), format_checker=FormatChecker())
-files = list(Path(sys.argv[1]).glob("*/capture.json"))
+# macOS may return a temporary directory under /var (a symlink to /private/var).
+# Resolve only the trusted fixture root; the processor still refuses symlinks
+# inside captures, including capture directories, manifests and attachments.
+root = Path(sys.argv[1]).resolve(strict=True)
+files = list(root.glob("*/capture.json"))
 kinds = set()
 for file in files:
-    capture = json.loads(file.read_text())
+    capture = validate(file.parent, maximum=25_000_000)
     validator.validate(capture)
     kinds.add(capture["kind"])
     expected = capture["created_at"].replace("-", "").replace(":", "") + "-" + capture["id"]
     assert file.parent.name == expected
-    validate(file.parent, maximum=25_000_000)
 assert kinds == {"url", "text", "file"}, f"Expected all capture kinds, got {kinds}"
 print(f"Validated {len(files)} Swift manifests against capture.schema.json and the Python processor.")
