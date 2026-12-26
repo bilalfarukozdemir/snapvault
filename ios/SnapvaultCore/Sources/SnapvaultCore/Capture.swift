@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 public enum CaptureError: Error, Equatable {
     case invalidID
@@ -84,10 +89,29 @@ public struct CaptureManifest: Encodable {
         // Mirror the protocol's URL pattern, and require a parsed host as the processor does.
         if case let .url(url) = content {
             let pattern = #"^https?://(?:[^\s/?#@]+@)?(?:\[[0-9a-fA-F:.]+\]|[^\s/?#:@\[\]]+)(?::[0-9]+)?(?:[/?#]\S*)?$"#
-            guard url.range(of: pattern, options: .regularExpression) == url.startIndex..<url.endIndex,
+            // Python's regex additionally treats U+001C...U+001F as whitespace.
+            guard !url.unicodeScalars.contains(where: { (0x1c...0x1f).contains($0.value) }),
+                  url.range(of: pattern, options: .regularExpression) == url.startIndex..<url.endIndex,
                   let components = URLComponents(string: url),
                   let host = components.host, !host.isEmpty else {
                 throw CaptureError.invalidURL
+            }
+
+            // Foundation can parse malformed bracketed hosts that Python's urlsplit
+            // rejects. The protocol pattern permits only IPv6 in brackets.
+            let authority = url.unicodeScalars.dropFirst(url.hasPrefix("https://") ? 8 : 7)
+                .prefix { $0 != "/" && $0 != "?" && $0 != "#" }
+            let parts = authority.split(separator: "@", omittingEmptySubsequences: false)
+            // Raw brackets are not valid in userinfo; percent-encoded brackets are.
+            if parts.count == 2, parts[0].contains(where: { $0 == "[" || $0 == "]" }) {
+                throw CaptureError.invalidURL
+            }
+            if let hostPort = parts.last, hostPort.first == "[" {
+                let literal = String(hostPort.dropFirst().prefix { $0 != "]" })
+                var address = in6_addr()
+                guard literal.withCString({ inet_pton(AF_INET6, $0, &address) }) == 1 else {
+                    throw CaptureError.invalidURL
+                }
             }
         }
         if case .file = content, files.isEmpty { throw CaptureError.missingAttachments }
