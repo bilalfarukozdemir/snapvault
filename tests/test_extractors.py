@@ -182,6 +182,10 @@ def test_decorative_images_are_skipped():
     ("data-src='/photo.jpg' alt", ""),
     ("src='data:image/gif;base64,R0' data-src=' ' alt='A photo'", "Image: A photo"),
     ("data-src='javascript:alert(1)' alt='A photo'", "Image: A photo"),
+    ("data-src='http://[' alt='A photo'", ""),
+    ("src='data:image/gif;base64,R0' data-src='http://[' alt='A photo'", "Image: A photo"),
+    ("src='/original.jpg' data-src='http://[' alt='A photo'",
+     "[Image: A photo](<https://example.org/original.jpg>)"),
 ])
 def test_article_lazy_loaded_images(tmp_path, attributes, expected):
     html = f"<main><p>News</p><p><img {attributes}></p></main>"
