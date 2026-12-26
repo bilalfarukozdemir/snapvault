@@ -205,6 +205,14 @@ def inline(node, url):
         src = (node.attrs.get("src") or "").strip()
         if "alt" in node.attrs and not (node.attrs["alt"] or "").strip():
             return []  # An empty alt attribute marks a decorative image.
+        if not src or src.lower().startswith("data:"):
+            # Lazy-loaded images may use an inline placeholder or omit src entirely.
+            lazy_src = (node.attrs.get("data-src") or "").strip()
+            if lazy_src:
+                try:
+                    return [Image(urljoin(url, lazy_src), node.attrs.get("alt") or "")]
+                except ValueError:
+                    pass  # A malformed lazy URL must not discard the rest of the article.
         return [Image(urljoin(url, src), node.attrs.get("alt") or "")] if src else []
     children = [item for child in node.children for item in inline(child, url)]
     if node.tag in {"em", "i"}:

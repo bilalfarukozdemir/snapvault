@@ -171,6 +171,33 @@ def test_decorative_images_are_skipped():
     assert "(<https://example.org/unknown.png>)" in body
 
 
+@pytest.mark.parametrize("attributes,expected", [
+    ("src='data:image/gif;base64,R0' data-src='/photo.jpg' alt='A photo'",
+     "[Image: A photo](<https://example.org/photo.jpg>)"),
+    ("data-src='/photo.jpg' alt='A photo'",
+     "[Image: A photo](<https://example.org/photo.jpg>)"),
+    ("src='  ' data-src=' image.jpg ' alt='A photo'",
+     "[Image: A photo](<https://example.org/news/image.jpg>)"),
+    ("src='/original.jpg' data-src='/other.jpg' alt='A photo'",
+     "[Image: A photo](<https://example.org/original.jpg>)"),
+    ("src='data:image/gif;base64,R0' data-src='/photo.jpg' alt=''", ""),
+    ("data-src='/photo.jpg' alt", ""),
+    ("src='data:image/gif;base64,R0' data-src=' ' alt='A photo'", "Image: A photo"),
+    ("data-src='javascript:alert(1)' alt='A photo'", "Image: A photo"),
+    ("data-src='http://[' alt='A photo'", ""),
+    ("src='data:image/gif;base64,R0' data-src='http://[' alt='A photo'", "Image: A photo"),
+    ("src='/original.jpg' data-src='http://[' alt='A photo'",
+     "[Image: A photo](<https://example.org/original.jpg>)"),
+])
+def test_article_lazy_loaded_images(tmp_path, attributes, expected):
+    html = f"<main><p>News</p><p><img {attributes}></p></main>"
+    note, source = extract({"kind": "url", "url": "https://example.org/news/story"},
+                           Context(tmp_path, StubHTTP(html)))
+    assert source == "article"
+    assert not note.warnings
+    assert render_blocks(note.blocks) == "News" + ("\n\n" + expected if expected else "")
+
+
 def test_article_depth_and_optional_end_tags():
     _, body = parse_article(
         "<main>" + "<div>" * 40 + "<br/><img/></unknown></br>" + "</div>" * 40
