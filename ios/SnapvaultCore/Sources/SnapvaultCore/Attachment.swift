@@ -13,9 +13,26 @@ public enum AttachmentNames {
     private static let permitted = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "._-"))
     private static let trimmed = CharacterSet(charactersIn: "._")
 
-    /// Unicode case folding (rather than locale-dependent lowercase) matches Python casefold.
+    /// Use Unicode case folding for collision checks, with explicit compatibility
+    /// mappings for Cyrillic variants that Foundation may leave distinct even though
+    /// the Python processor's casefold treats them as equivalent.
     static func caseKey(_ name: String) -> String {
-        name.folding(options: [.caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+        var compatible = String.UnicodeScalarView()
+        for scalar in name.unicodeScalars {
+            switch scalar.value {
+            case 0x1c80: compatible.append("\u{0432}")
+            case 0x1c81: compatible.append("\u{0434}")
+            case 0x1c82: compatible.append("\u{043e}")
+            case 0x1c83: compatible.append("\u{0441}")
+            case 0x1c84, 0x1c85: compatible.append("\u{0442}")
+            case 0x1c86: compatible.append("\u{044a}")
+            case 0x1c87: compatible.append("\u{0463}")
+            case 0x1c88: compatible.append("\u{a64b}")
+            default: compatible.append(scalar)
+            }
+        }
+        return String(compatible).folding(options: [.caseInsensitive],
+                                          locale: Locale(identifier: "en_US_POSIX"))
     }
 
     public static func isValid(_ name: String) -> Bool {
