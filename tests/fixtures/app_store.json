@@ -1,0 +1,14 @@
+{
+  "resultCount": 1,
+  "results": [
+    {
+      "wrapperType": "software",
+      "kind": "software",
+      "trackId": 123456789,
+      "trackName": "Sample App",
+      "artistName": "Example Developer",
+      "primaryGenreName": "Productivity",
+      "description": "A sample app for organizing notes & tasks.\nWorks offline."
+    }
+  ]
+}
