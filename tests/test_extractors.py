@@ -42,6 +42,8 @@ class StubHTTP:
 
 @pytest.mark.parametrize("url,fixture,source,title,body", [
     ("https://youtu.be/example", "youtube.json", "youtube", "Sample video", "Sample channel"),
+    ("https://music.youtube.com/watch?v=example", "youtube.json", "youtube",
+     "Sample video", "Sample channel"),
     ("https://x.com/example/status/123", "x.json", "x", "Post by Example author", "Sample post"),
     ("https://example.org/story", "article.html", "article", "Sample article", "Readable paragraph"),
 ])
