@@ -63,3 +63,15 @@ def test_delivery_receipts_run_no_workflow():
     )
     assert ".snapvault/**" in ci["paths-ignore"]
     assert process["paths"] == ["inbox/**"]
+
+
+def test_only_the_publish_job_can_identify_itself_to_pypi():
+    workflow = yaml.safe_load((ROOT / ".github/workflows/pypi.yml").read_text())
+    assert workflow[True] == {"release": {"types": ["published"]}}
+    assert workflow["permissions"] == {"contents": "read"}
+    jobs = workflow["jobs"]
+    assert "github.repository ==" in jobs["build"]["if"] and "permissions" not in jobs["build"]
+    assert jobs["publish"]["needs"] == "build"
+    assert jobs["publish"]["permissions"] == {"id-token": "write"}
+    # Code from the repository never runs in the job that can publish.
+    assert not any("run" in step or "checkout" in step["uses"] for step in jobs["publish"]["steps"])
