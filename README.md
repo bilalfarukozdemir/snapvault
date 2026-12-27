@@ -3,6 +3,8 @@
 Turn any link into a clean Markdown note, from your terminal or from your phone.
 No account, API key or server.
 
+![Saving a link from a terminal and from an Android phone, each ending in a Markdown note](docs/images/overview.gif)
+
 ```sh
 pipx install snapvault
 snapvault https://en.wikipedia.org/wiki/Markdown
