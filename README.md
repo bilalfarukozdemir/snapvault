@@ -1,12 +1,34 @@
 # snapvault
 
-Save shared links, text and files as Markdown notes in your own GitHub repository.
-GitHub Actions extracts the content and saves the notes without a separate server.
+Turn any link into a clean Markdown note, from your terminal or from your phone.
+No account, API key or server.
+
+```sh
+pipx install git+https://github.com/bilalfarukozdemir/snapvault
+snapvault https://en.wikipedia.org/wiki/Markdown
+```
+
+This writes a note such as `2026-12-27-markdown.md` to the current folder and prints its path.
+It needs Python 3.11 or newer; `uv tool install` works too.
+
+- `--to FOLDER` saves somewhere else, for example your Obsidian vault.
+- `--print` prints the note instead, so you can pipe it into another program or an AI agent.
+- Existing files are never overwritten. If a page cannot be read, the note still holds the
+  link and a warning is printed.
+
+YouTube, Reddit, X, Hacker News, GitHub, Wikipedia, npm, Steam and
+[other sites](#known-limits) have their own extractors. Other pages use a
+generic article extractor.
+
+## Save from your phone
+
+The same project can save links, text and files you share on your phone as notes in your own
+GitHub repository. GitHub Actions extracts the content without a separate server.
 
 - **Android:** download the signed APK from [GitHub Releases](../../releases)
   or build from source. See the [installation and setup guide](android/README.md).
   There is no app store release.
-- **Python:** try the processor locally in five minutes using the commands below.
+- **Python:** try the repository processor locally using the commands below.
 - **iOS and desktop:** on the roadmap.
 
 > **Want to contribute?** snapvault saves cleaner notes from sites it knows, such as
@@ -27,7 +49,7 @@ flowchart LR
     D --> E[Markdown notes and attachments]
 ```
 
-## Try locally in five minutes
+## Try the repository processor locally
 
 In a disposable checkout of this repository, run these commands from its root
 with Python 3.11 or newer (Linux/macOS shell). No GitHub token is needed.

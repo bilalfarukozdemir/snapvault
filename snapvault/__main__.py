@@ -1,4 +1,5 @@
 import argparse
+import sys
 from pathlib import Path
 
 import yaml
@@ -6,6 +7,7 @@ import yaml
 from snapvault.capture import create_capture
 from snapvault.processor import describe, log_text, process
 from snapvault.publish import publish
+from snapvault.save import save
 from snapvault.update import update
 
 
@@ -21,6 +23,12 @@ def report_errors(command, *args):
 def main():
     parser = argparse.ArgumentParser(prog="snapvault")
     commands = parser.add_subparsers(dest="command", required=True)
+    saving = commands.add_parser("save", help="save a link as a Markdown note in a folder")
+    saving.add_argument("url", help="'snapvault URL' is short for 'snapvault save URL'")
+    saving.add_argument("--to", metavar="FOLDER", type=Path, default=Path("."),
+                        help="folder for the note; the current folder by default")
+    saving.add_argument("--print", dest="to_stdout", action="store_true",
+                        help="print the note instead of writing a file")
     command = commands.add_parser("process")
     command.add_argument("--repo-root", type=Path, default=Path("."))
     command.add_argument("--dry-run", action="store_true")
@@ -38,7 +46,16 @@ def main():
     updating.add_argument("--overwrite", action="store_true",
                           help="also replace processor files that you edited")
     updating.add_argument("--repo-root", type=Path, default=Path("."))
-    args = parser.parse_args()
+    arguments = sys.argv[1:]
+    if arguments and arguments[0].lower().startswith(("http://", "https://")):
+        arguments.insert(0, "save")
+    args = parser.parse_args(arguments)
+    if args.command == "save":
+        try:
+            return save(args.url, args.to, args.to_stdout)
+        except (OSError, ValueError) as exc:
+            print(f"Could not save the link: {log_text(exc)}", file=sys.stderr)
+            return 1
     if args.command == "publish":
         return report_errors(publish, args.branch)
     if args.command == "update":

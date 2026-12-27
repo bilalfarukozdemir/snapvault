@@ -135,6 +135,14 @@ def truncate_bytes(text, limit):
     return text.encode("utf-8")[:limit].decode("utf-8", errors="ignore")
 
 
+def make_slug(title):
+    """Reduce a title to lowercase ASCII words for a file name; empty when nothing is left."""
+    ascii_title = unicodedata.normalize("NFKD", title.translate(SLUG_LETTERS))
+    ascii_title = ascii_title.encode("ascii", "ignore").decode()
+    slug = truncate_bytes(re.sub(r"[^a-z0-9]+", "-", ascii_title.lower()).strip("-"), SLUG_BYTES)
+    return slug.rstrip("-")
+
+
 def valid_name(name):
     return (
         isinstance(name, str) and bool(name) and name not in {".", ".."}
@@ -446,10 +454,7 @@ def commit(settings, folder, capture, note, source, marker):
     root, identifier = settings.root, capture["id"]
     title = truncate_bytes(re.sub(r"[^\w-]+", "-", note.title).strip("-"), SLUG_BYTES)
     title = title.strip("-") or "capture"
-    ascii_title = unicodedata.normalize("NFKD", note.title.translate(SLUG_LETTERS))
-    ascii_title = ascii_title.encode("ascii", "ignore").decode()
-    slug = truncate_bytes(re.sub(r"[^a-z0-9]+", "-", ascii_title.lower()).strip("-"), SLUG_BYTES)
-    slug = slug.rstrip("-") or identifier
+    slug = make_slug(note.title) or identifier
     filename = settings.config["filename_pattern"].format(
         id=identifier, title=title, slug=slug, date=capture["created_at"][:10], source_type=source
     )
