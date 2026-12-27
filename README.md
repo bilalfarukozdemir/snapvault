@@ -4,12 +4,12 @@ Turn any link into a clean Markdown note, from your terminal or from your phone.
 No account, API key or server.
 
 ```sh
-pipx install git+https://github.com/bilalfarukozdemir/snapvault
+pipx install snapvault
 snapvault https://en.wikipedia.org/wiki/Markdown
 ```
 
 This writes a note such as `2026-12-27-markdown.md` to the current folder and prints its path.
-It needs Python 3.11 or newer; `uv tool install` works too.
+It needs Python 3.11 or newer; `uv tool install snapvault` works too.
 
 - `--to FOLDER` saves somewhere else, for example your Obsidian vault.
 - `--print` prints the note instead, so you can pipe it into another program or an AI agent.
