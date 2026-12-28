@@ -476,3 +476,19 @@ def test_article_title_is_not_repeated(tmp_path, title, heading, expected):
     note, _ = extract({"kind": "url", "url": "https://example.org/a"},
                       Context(tmp_path, StubHTTP(html)))
     assert (note.title, render_blocks(note.blocks)) == expected
+
+
+@pytest.mark.parametrize(("html", "expected"), [
+    ('<ul><li><input type="checkbox" checked> done</li><li><input type="checkbox">todo</li></ul>',
+     "- [x] done\n- [ ] todo"),
+    ('<ul><li>\n<p><label><input type="checkbox" checked> <b>done</b></label></p></li></ul>',
+     "- [x] **done**"),
+    ('<ul><li>a<ul><li><input type="checkbox"> b</li></ul></li></ul>', "- a\n  \n  - [ ] b"),
+    ('<ul><li><ul><li><input type="checkbox"> b</li></ul></li></ul>', "- - [ ] b"),
+    ('<ul><li>pick <input type="checkbox"> one</li><li><input type="radio"> two</li></ul>',
+     "- pick  one\n- two"),
+    ('<p><input type="checkbox" checked> a</p>', "a"),
+    ("<ul><li>[x] typed</li></ul>", r"- \[x\] typed"),
+])
+def test_article_task_lists(html, expected):
+    assert parse_article(f"<main>{html}</main>")[1] == expected
