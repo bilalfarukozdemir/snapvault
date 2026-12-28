@@ -273,6 +273,16 @@ def test_plain_text_from_a_stream_is_not_parsed_as_html(tmp_path):
     assert note.warnings == []
 
 
+@pytest.mark.parametrize("charset", ["idna", "punycode", "undefined", "no-such-charset"])
+@pytest.mark.parametrize("content_type", ["text/plain", "text/html"])
+def test_unusable_charset_is_read_as_utf8(tmp_path, content_type, charset):
+    http = Script(Resp(headers={"Content-Type": f"{content_type}; charset={charset}"},
+                       chunks=("şehir".encode(),)))
+    note, _ = extract({"kind": "url", "url": "https://example.org/a.txt"}, Context(tmp_path, http))
+    assert "şehir" in render_blocks(note.blocks)
+    assert note.warnings == []
+
+
 def test_total_time_limit_applies_to_slow_streams(tmp_path):
     response = Resp(chunks=(b"a", b"b", b"c", b"d"))
     ctx = Context(tmp_path, Script(response), total_timeout=25, clock=Clock(10))

@@ -109,7 +109,8 @@ class Fetched:
         try:
             charset = self.charset or declared_charset(self.content)
             return self.content.decode(charset, errors="replace")
-        except LookupError:
+        except (LookupError, UnicodeError):
+            # Unknown names, and codecs such as idna that are not for the text of a page.
             return self.content.decode("utf-8", errors="replace")
 
     def json(self):
