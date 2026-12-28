@@ -81,6 +81,7 @@ class ArticleParser(HTMLParser):
         self.root = Element("root")
         self.stack = [self.root]
         self.title = None
+        self.meta = {}
         self.main = None
         self.overflow = []
         self.overflow_counts = Counter()
@@ -91,6 +92,10 @@ class ArticleParser(HTMLParser):
             self.svg_depth += 1
         if self.svg_depth:
             return
+        if tag == "meta":
+            values = dict(attrs)
+            name = (values.get("property") or values.get("name") or "").strip().lower()
+            self.meta.setdefault(name, " ".join((values.get("content") or "").split()))
         # HTMLParser leaves optional paragraph and list-item end tags open.
         if tag in BLOCK_TAGS:
             for ancestor in reversed(self.overflow):
@@ -349,7 +354,10 @@ def extract(capture, ctx):
         parser.close()
         body = blocks((parser.main or parser.root).children, fetched.url or url)
         if not body:
-            return Note(title, fallback, warnings=["parse failed: no article content"])
+            title = parser.meta.get("og:title") or title
+            text = parser.meta.get("og:description") or parser.meta.get("description")
+            return Note(title, [Paragraph([Text(text)]), *fallback] if text else fallback,
+                        warnings=["parse failed: no article content"])
         if parser.title:
             title = "".join(plain(child) for child in parser.title.children).strip() or title
         return Note(title, body)
