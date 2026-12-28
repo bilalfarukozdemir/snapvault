@@ -254,7 +254,7 @@ def test_binary_page_becomes_a_link_without_reading_the_body(tmp_path, content_t
 
 
 @pytest.mark.parametrize("content_type", [
-    None, "text/html", "Text/HTML; charset=utf-8", "text/plain", "application/xhtml+xml",
+    None, "text/html", "Text/HTML; charset=utf-8", "application/xhtml+xml",
     "application/xml", "application/json",
 ])
 def test_text_pages_are_still_read(tmp_path, content_type):
@@ -262,6 +262,14 @@ def test_text_pages_are_still_read(tmp_path, content_type):
     http = Script(Resp(headers=headers, chunks=(b"<p>Readable</p>",)))
     note, _ = extract({"kind": "url", "url": "https://example.org/"}, Context(tmp_path, http))
     assert render_blocks(note.blocks) == "Readable"
+    assert note.warnings == []
+
+
+def test_plain_text_from_a_stream_is_not_parsed_as_html(tmp_path):
+    http = Script(Resp(headers={"Content-Type": "text/plain; charset=iso-8859-9"},
+                       chunks=("<p>şehir</p>\nline 2\n".encode("iso-8859-9"),)))
+    note, _ = extract({"kind": "url", "url": "https://example.org/a.txt"}, Context(tmp_path, http))
+    assert render_blocks(note.blocks) == "```\n<p>şehir</p>\nline 2\n```"
     assert note.warnings == []
 
 

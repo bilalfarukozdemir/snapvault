@@ -287,6 +287,46 @@ def test_page_hidden_until_its_script_runs_is_kept(html):
     assert parse_article(html)[1] == "whole page"
 
 
+class TypedResponse(Response):
+    def __init__(self, text, content_type):
+        super().__init__(text)
+        self.headers = {"Content-Type": content_type}
+
+
+class TypedHTTP:
+    def __init__(self, text, content_type):
+        self.response = TypedResponse(text, content_type)
+
+    def get(self, url, **kwargs):
+        return self.response
+
+
+@pytest.mark.parametrize("content_type", ["text/plain", "Text/Plain; charset=utf-8"])
+def test_plain_text_keeps_its_lines(tmp_path, content_type):
+    url = "https://example.org/README.rst"
+    text = "\ufeffTitle\r\n=====\r\n\r\n  indented <b>not bold</b>\r\n* item &amp; more\r\n"
+    note, source = extract({"kind": "url", "url": url}, Context(tmp_path, TypedHTTP(text, content_type)))
+    assert source == "article"
+    assert note.title == fallback_title(url)
+    assert not note.warnings
+    assert render_blocks(note.blocks) == (
+        "```\nTitle\n=====\n\n  indented <b>not bold</b>\n* item &amp; more\n```"
+    )
+
+
+def test_empty_plain_text_falls_back_to_the_link(tmp_path):
+    url = "https://example.org/empty.txt"
+    note, _ = extract({"kind": "url", "url": url}, Context(tmp_path, TypedHTTP("\n \n", "text/plain")))
+    assert note.warnings == ["parse failed: no article content"]
+    assert render_blocks(note.blocks) == f"[Open article](<{url}>)"
+
+
+def test_html_with_a_content_type_is_still_an_article(tmp_path):
+    http = TypedHTTP("<head><title>Story</title></head><p>one\ntwo</p>", "text/html; charset=utf-8")
+    note, _ = extract({"kind": "url", "url": "https://example.org/story"}, Context(tmp_path, http))
+    assert (note.title, render_blocks(note.blocks)) == ("Story", "one two")
+
+
 def test_article_blocks_inside_wrappers():
     _, body = parse_article(
         "<main><table><tr><td><pre>code</pre></td></tr></table>"
