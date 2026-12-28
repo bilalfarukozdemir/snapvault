@@ -406,3 +406,18 @@ def test_deep_svg_preserves_article_text():
 def test_article_code_language_names(name, expected):
     _, body = parse_article(f'<main><pre><code class="language-{name}">x</code></pre></main>')
     assert body == f"```{expected}\nx\n```"
+
+
+@pytest.mark.parametrize(("html", "expected"), [
+    ('<h2>Basic use<a class="headerlink" href="#basic-use">¶</a></h2>', "## Basic use"),
+    ('<h2>Basic use <span><a href="#basic-use">#</a></span></h2>', "## Basic use"),
+    ('<h2><a href="#basic-use">§</a> Basic use</h2>', "## Basic use"),
+    ('<h2>Basic use<a href="#basic-use"><svg><path></path></svg></a></h2>', "## Basic use"),
+    ('<h2>Basic use<a href="#basic-use">\u200b</a></h2>', "## Basic use"),
+    ('<h2><a href="#basic-use">Basic use</a></h2>',
+     "## [Basic use](<https://example.org/#basic-use>)"),
+    ('<h2>Use <a href="/b">#</a></h2>', r"## Use [\#](<https://example.org/b>)"),
+    ('<p>See <a href="#note">#</a></p>', r"See [\#](<https://example.org/#note>)"),
+])
+def test_article_heading_permalinks(html, expected):
+    assert parse_article(f"<main>{html}</main>")[1] == expected
