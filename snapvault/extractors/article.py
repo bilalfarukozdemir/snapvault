@@ -326,6 +326,28 @@ def has_content(block):
     return bool(block.blocks if isinstance(block, Quote) else block.text.strip())
 
 
+def heading_text(inlines):
+    return "".join(
+        item.text if isinstance(item, (Text, Code, Link))
+        else heading_text(item.inlines) if isinstance(item, (Emphasis, Strong))
+        else " " for item in inlines
+    )
+
+
+def without_repeated_title(title, body):
+    """Drop a first level 1 heading that says the same as the title, which may add a site name."""
+    for index, block in enumerate(body):
+        if isinstance(block, Heading) and block.level == 1:
+            text = " ".join(heading_text(block.inlines).split())
+            rest = body[:index] + body[index + 1:]
+            same = " ".join(title.split()).startswith(
+                tuple(text + separator for separator in (" | ", " - ", " – ", " — ", " · ")))
+            if text and rest and (same or text == " ".join(title.split())):
+                return text, rest
+            break
+    return title, body
+
+
 def matches(capture):
     return capture["kind"] == "url"
 
@@ -352,6 +374,6 @@ def extract(capture, ctx):
             return Note(title, fallback, warnings=["parse failed: no article content"])
         if parser.title:
             title = "".join(plain(child) for child in parser.title.children).strip() or title
-        return Note(title, body)
+        return Note(*without_repeated_title(title, body))
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
         return Note(title, fallback, warnings=["parse failed: invalid article"])
