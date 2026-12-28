@@ -4,7 +4,7 @@ from pathlib import Path
 
 import yaml
 
-from snapvault.capture import create_capture
+from snapvault.capture import client_info, create_capture
 from snapvault.processor import describe, log_text, process
 from snapvault.publish import publish
 from snapvault.save import save
@@ -22,6 +22,8 @@ def report_errors(command, *args):
 
 def main():
     parser = argparse.ArgumentParser(prog="snapvault")
+    parser.add_argument("--version", action="version",
+                        version=f"snapvault {client_info()['version']}")
     commands = parser.add_subparsers(dest="command", required=True)
     saving = commands.add_parser("save", help="save a link as a Markdown note in a folder")
     saving.add_argument("url", help="'snapvault URL' is short for 'snapvault save URL'")
