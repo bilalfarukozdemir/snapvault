@@ -1,0 +1,12 @@
+{
+  "info": {
+    "name": "sample-package",
+    "version": "2.1.0",
+    "summary": "A *sample* package.",
+    "license": null,
+    "license_expression": "MIT",
+    "home_page": null,
+    "author": null,
+    "project_urls": {"Source": "https://example.org/source", "Homepage": "https://example.org/"}
+  }
+}
