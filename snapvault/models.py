@@ -33,9 +33,14 @@ class FetchError(OSError):
     """A network fetch was refused or failed."""
 
 
+def media_type(content_type):
+    """Return the type of a Content-Type header without its parameters."""
+    return content_type.split(";")[0].strip().lower()
+
+
 def is_text_type(content_type):
     """Tell text formats from PDFs, images and other binary types; no header counts as text."""
-    kind = content_type.split(";")[0].strip().lower()
+    kind = media_type(content_type)
     return not kind or kind.startswith("text/") or kind.endswith(("/xml", "+xml", "/json", "+json"))
 
 
@@ -97,6 +102,7 @@ class Fetched:
     content: bytes
     charset: str = ""  # from the Content-Type header; empty when the server sent none
     url: str = ""
+    content_type: str = ""  # without parameters; empty when the server sent none
 
     @property
     def text(self):
@@ -327,12 +333,13 @@ class Context:
         match = [part.strip()[8:] for part in headers.get("Content-Type", "").split(";")
                  if part.strip().lower().startswith("charset=")]
         charset = match[0].strip("\"'") if match else ""
+        kind = media_type(headers.get("Content-Type", ""))
         iterator = getattr(response, "iter_content", None)
         if iterator is None:
             content = response.text.encode("utf-8")
             if len(content) > self.max_bytes:
                 raise FetchError("Response is too large")
-            return Fetched(content, "utf-8", url)
+            return Fetched(content, "utf-8", url, kind)
         chunks, total = [], 0
         for chunk in iterator(chunk_size=8192):
             total += len(chunk)
@@ -341,4 +348,4 @@ class Context:
             if self.clock() > deadline:
                 raise FetchError("Total time limit exceeded")
             chunks.append(chunk)
-        return Fetched(b"".join(chunks), charset, url)
+        return Fetched(b"".join(chunks), charset, url, kind)

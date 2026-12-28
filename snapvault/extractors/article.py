@@ -338,6 +338,11 @@ def extract(capture, ctx):
         fetched = ctx.get(url, text_only=True)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         return Note(title, fallback, warnings=[fetch_warning(exc)])
+    if fetched.content_type == "text/plain":
+        text = fetched.text.removeprefix("\ufeff").strip("\r\n")
+        if not text.strip():
+            return Note(title, fallback, warnings=["parse failed: no article content"])
+        return Note(title, [CodeBlock(text)])
     try:
         parser = ArticleParser()
         parser.feed(fetched.text)
