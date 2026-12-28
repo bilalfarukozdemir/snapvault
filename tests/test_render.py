@@ -247,3 +247,11 @@ def test_exclamation_and_hyphen_only_escape_when_needed():
     assert render_blocks([Paragraph([Text("!"), Link("click", "https://example.org")])]) == (
         r"\![click](<https://example.org>)"
     )
+
+
+def test_items_and_quotes_left_empty_are_skipped():
+    dropped = [Paragraph([Image("data:image/png;base64,AA", "")])]
+    a, b = [Paragraph([Text("a")])], [Paragraph([Text("b")])]
+    assert render_blocks([ListBlock([a, dropped, b])]) == "- a\n- b"
+    assert render_blocks([ListBlock([a, dropped, b], ordered=True, start=3)]) == "3. a\n4. b"
+    assert render_blocks([Quote(dropped), ListBlock([dropped]), *b]) == "b"
