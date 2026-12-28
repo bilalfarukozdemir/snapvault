@@ -39,11 +39,11 @@ def http_error(status):
     return requests.HTTPError(response=response)
 
 
-def run(tmp_path, result, url=URL):
+def run(tmp_path, result, url=URL, canonical=URL):
     http = HTTP(result)
     note, source = extract({"kind": "url", "url": url}, Context(tmp_path, http))
     assert source == "spotify"
-    assert http.calls == [("https://open.spotify.com/oembed", {"url": URL})]
+    assert http.calls == [("https://open.spotify.com/oembed", {"url": canonical})]
     return note, render_blocks(note.blocks)
 
 
@@ -58,7 +58,8 @@ def test_track(tmp_path, url):
 
 
 @pytest.mark.parametrize("url", [
-    "https://open.spotify.com/album/abc123", "https://open.spotify.com/playlist/abc123",
+    "https://open.spotify.com/artist/abc123", "https://open.spotify.com/user/abc123",
+    "https://open.spotify.com/album/", "https://open.spotify.com/playlist/abc/extra",
     "https://open.spotify.com/track/", "https://open.spotify.com/track/abc/extra",
     "https://example.org/track/abc123",
 ])
@@ -81,3 +82,16 @@ def test_fallback(tmp_path, result, warning):
     assert note.title == fallback_title(URL)
     assert body == f"[Open track](<{URL}>)"
     assert note.warnings == [warning]
+
+
+@pytest.mark.parametrize("kind", ["album", "episode", "show", "playlist"])
+def test_other_kinds(tmp_path, kind):
+    canonical = f"https://open.spotify.com/{kind}/abc123"
+    url = f"https://open.spotify.com/intl-tr/{kind}/abc123?si=tracking"
+    note, body = run(tmp_path, '{"title": "Sample title"}', url, canonical)
+    assert (note.title, body) == ("Sample title", f"[Sample title](<{canonical}>)")
+    assert note.warnings == []
+
+    note, body = run(tmp_path, "{}", url, canonical)
+    assert body == f"[Open {kind}](<{canonical}>)"
+    assert note.warnings == [f"parse failed: invalid {kind} metadata"]
