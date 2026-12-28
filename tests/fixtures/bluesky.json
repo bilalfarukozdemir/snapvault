@@ -1,0 +1,8 @@
+{
+  "thread": {
+    "post": {
+      "author": {"did": "did:plc:abc123", "handle": "sample.example.org", "displayName": "Sample Author"},
+      "record": {"$type": "app.bsky.feed.post", "langs": ["en"], "text": "Sample *post* text"}
+    }
+  }
+}

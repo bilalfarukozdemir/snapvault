@@ -216,6 +216,12 @@ def inline(node, url):
                     pass  # A malformed lazy URL must not discard the rest of the article.
         return [Image(urljoin(url, src), node.attrs.get("alt") or "")] if src else []
     children = [item for child in node.children for item in inline(child, url)]
+    if node.tag == "sup" and children and all(
+            isinstance(item, (Text, Emphasis, Strong)) for item in children):
+        # A footnote marker is a link and stays one.
+        text = " ".join(plain(node).split())
+        if text:
+            return [Text(f"^{text}" if text.isalnum() else f"^({text})")]
     if node.tag in {"em", "i"}:
         return [Emphasis(children)]
     if node.tag in {"strong", "b"}:
@@ -225,6 +231,22 @@ def inline(node, url):
     if node.tag == "code":
         return as_code(children)
     return children
+
+
+def is_permalink(node):
+    """The "link to this section" that documentation sites add to a heading."""
+    if isinstance(node, str) or node.tag != "a":
+        return False
+    # Docusaurus puts a zero-width space in the link.
+    text = plain(node).replace("\u200b", "").strip()
+    return (node.attrs.get("href") or "").strip().startswith("#") and text in {"", "¶", "#", "§"}
+
+
+def without_permalinks(node):
+    if isinstance(node, str):
+        return node
+    return Element(node.tag, node.attrs, [
+        without_permalinks(child) for child in node.children if not is_permalink(child)])
 
 
 def as_code(inlines):
@@ -251,6 +273,7 @@ LANGUAGE_CLASS = re.compile(r"(?<!\S)(?:language|lang)-(\S+)")
 LANGUAGE_NAMES = {
     "javascript": "js", "typescript": "ts", "shell": "sh", "py": "python", "yml": "yaml",
     "c++": "cpp", "golang": "go", "rs": "rust", "kt": "kotlin",
+    "rb": "ruby", "cs": "csharp", "ps1": "powershell", "md": "markdown",
 }
 
 
@@ -289,7 +312,7 @@ def blocks(nodes, url):
         if contains_blocks(node):
             flush()
             if tag in HEADINGS:
-                result.append(Heading(int(tag[1]), inline(node, url)))
+                result.append(Heading(int(tag[1]), inline(without_permalinks(node), url)))
             elif tag == "pre":
                 result.append(CodeBlock(plain(node).strip("\r\n"), code_language(node)))
             elif tag == "blockquote":

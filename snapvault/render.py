@@ -10,7 +10,9 @@ OUTPUT_LIMIT = 4_000_000
 MAX_LIST_NUMBER = 999_999_999
 LANGUAGES = {
     "python", "js", "ts", "json", "yaml", "bash", "sh", "html", "css", "sql",
-    "kotlin", "swift", "go", "rust", "java", "c", "cpp", "text",
+    "kotlin", "swift", "go", "rust", "java", "c", "cpp", "text", "toml", "tsx", "jsx",
+    "diff", "dockerfile", "ini", "xml", "markdown", "php", "ruby", "csharp", "powershell",
+    "lua", "r",
 }
 TRUNCATED = "\n\n(Content truncated.)"
 
