@@ -397,3 +397,12 @@ def test_deep_svg_preserves_article_text():
         + "</g>" * 300 + "</svg><p>after</p></main>"
     )
     assert body == "before\n\nafter"
+
+
+@pytest.mark.parametrize(("name", "expected"), [
+    ("rb", "ruby"), ("cs", "csharp"), ("ps1", "powershell"), ("md", "markdown"),
+    ("toml", "toml"), ("made-up", ""),
+])
+def test_article_code_language_names(name, expected):
+    _, body = parse_article(f'<main><pre><code class="language-{name}">x</code></pre></main>')
+    assert body == f"```{expected}\nx\n```"
