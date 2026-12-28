@@ -1,6 +1,7 @@
 import re
 from urllib.parse import urlsplit
 
+from snapvault.extractors.article import ArticleParser
 from snapvault.models import Note, fallback_title, fetch_warning
 from snapvault.render import Link, Paragraph
 
@@ -17,6 +18,13 @@ def item(url):
     return (match[1], f"https://open.spotify.com/{match[1]}/{match[2]}") if match else None
 
 
+def show_title(html):
+    parser = ArticleParser()
+    parser.feed(html)
+    parser.close()
+    return parser.meta.get("og:title")
+
+
 def matches(capture):
     return capture["kind"] == "url" and item(capture["url"]) is not None
 
@@ -25,12 +33,14 @@ def extract(capture, ctx):
     kind, url = item(capture["url"])
     fallback = Note(fallback_title(url), [Paragraph([Link(f"Open {kind}", url)])])
     try:
-        fetched = ctx.get("https://open.spotify.com/oembed", params={"url": url})
+        # For a show, oEmbed answers with the title of its latest episode.
+        fetched = (ctx.get(url, text_only=True) if kind == "show"
+                   else ctx.get("https://open.spotify.com/oembed", params={"url": url}))
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         fallback.warnings.append(fetch_warning(exc))
         return fallback
     try:
-        title = fetched.json()["title"]
+        title = show_title(fetched.text) if kind == "show" else fetched.json()["title"]
         if not isinstance(title, str) or not title.strip():
             raise ValueError("Missing title")
         return Note(title, [Paragraph([Link(title, url)])])
