@@ -462,3 +462,17 @@ def test_article_items_left_empty_by_dropped_images(html, expected):
 ])
 def test_article_buttons(html, expected):
     assert parse_article(f"<main>{html}</main>")[1] == expected
+
+
+@pytest.mark.parametrize(("title", "heading", "expected"), [
+    ("Quick Start – React", "Quick Start", ("Quick Start", "text")),
+    ("Quick Start", "Quick <b>Start</b>", ("Quick Start", "text")),
+    ("Quick Start | Docs - React", "Quick Start", ("Quick Start", "text")),
+    ("Quick Starter", "Quick Start", ("Quick Starter", "# Quick Start\n\ntext")),
+    ("React", "Quick Start", ("React", "# Quick Start\n\ntext")),
+])
+def test_article_title_is_not_repeated(tmp_path, title, heading, expected):
+    html = f"<head><title>{title}</title></head><main><h1>{heading}</h1><p>text</p></main>"
+    note, _ = extract({"kind": "url", "url": "https://example.org/a"},
+                      Context(tmp_path, StubHTTP(html)))
+    assert (note.title, render_blocks(note.blocks)) == expected
