@@ -492,3 +492,25 @@ def test_article_title_is_not_repeated(tmp_path, title, heading, expected):
 ])
 def test_article_task_lists(html, expected):
     assert parse_article(f"<main>{html}</main>")[1] == expected
+
+
+@pytest.mark.parametrize(("meta", "title", "text"), [
+    ('<meta name="description" content="Other"><meta property="og:title" content="A page">'
+     + '<meta property="og:description" content="About it">', "A page", "About it\n\n"),
+    ('<meta name="description" content="Other">', None, "Other\n\n"),
+    ('<meta property="og:title" content=" "><meta property="og:description">', None, ""),
+])
+def test_page_without_text_uses_its_description(tmp_path, meta, title, text):
+    url = "https://example.org/app"
+    note, _ = extract({"kind": "url", "url": url}, Context(tmp_path, StubHTTP(
+        f"<head>{meta}</head><body><div id='root'></div></body>")))
+    assert note.title == (title or fallback_title(url))
+    assert render_blocks(note.blocks) == f"{text}[Open article](<{url}>)"
+    assert note.warnings == ["parse failed: no article content"]
+
+
+def test_page_with_text_ignores_its_description(tmp_path):
+    html = '<head><meta property="og:title" content="Other"></head><main><p>text</p></main>'
+    note, _ = extract({"kind": "url", "url": "https://example.org/a"},
+                      Context(tmp_path, StubHTTP(html)))
+    assert note.title != "Other" and render_blocks(note.blocks) == "text"
