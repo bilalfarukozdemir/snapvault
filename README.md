@@ -20,7 +20,7 @@ It needs Python 3.11 or newer; `uv tool install snapvault` works too.
 - Existing files are never overwritten. If a page cannot be read, the note still holds the
   link and a warning is printed.
 
-YouTube, Reddit, X, Hacker News, GitHub, Wikipedia, npm, Steam and
+YouTube, Reddit, X, Bluesky, Hacker News, Stack Overflow, GitHub, Wikipedia, npm, PyPI and
 [other sites](#known-limits) have their own extractors. Other pages use a
 generic article extractor.
 
@@ -37,7 +37,7 @@ GitHub repository. GitHub Actions extracts the content without a separate server
 
 > **Want to contribute?** snapvault saves cleaner notes from sites it knows, such as
 > YouTube, Reddit and Steam. If you know some Python, you can teach it another one,
-> such as Stack Overflow or Bluesky, in about 20 minutes. No Android setup is needed. Pick a
+> such as arXiv or Open Library, in about 20 minutes. No Android setup is needed. Pick a
 > [good first issue](https://github.com/bilalfarukozdemir/snapvault/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)
 > and follow the [step-by-step guide](CONTRIBUTING.md).
 
@@ -190,9 +190,10 @@ The `user_agent` setting overrides the default HTTP identification header.
 
 - Dedicated extractors cover YouTube metadata, X posts and photos, Hacker News
   items, Reddit post titles, GitHub repository descriptions, GitHub issues and pull
-  requests, Steam games, Vimeo videos, Spotify links, SoundCloud tracks, Apple Podcasts
-  shows, App Store apps, npm, PyPI and crates.io packages and Wikipedia introductions in any language. Other links,
-  including blogs, use a generic HTML article extractor. YouTube transcripts are unavailable.
+  requests, GitLab project descriptions, Stack Overflow questions, Bluesky posts, Steam
+  games, Vimeo videos, Spotify links, SoundCloud tracks, Apple Podcasts shows, App Store
+  apps, npm, PyPI and crates.io packages and Wikipedia introductions in any language. Other
+  links, including blogs, use a generic HTML article extractor. YouTube transcripts are unavailable.
   Login-only or JavaScript-rendered pages may yield incomplete notes.
 - Extraction is best effort. Article notes may have extra whitespace, a Source
   section and image links such as `[Image: picture](<https://example.org/image.png>)`.
