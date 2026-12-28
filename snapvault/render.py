@@ -10,7 +10,9 @@ OUTPUT_LIMIT = 4_000_000
 MAX_LIST_NUMBER = 999_999_999
 LANGUAGES = {
     "python", "js", "ts", "json", "yaml", "bash", "sh", "html", "css", "sql",
-    "kotlin", "swift", "go", "rust", "java", "c", "cpp", "text",
+    "kotlin", "swift", "go", "rust", "java", "c", "cpp", "text", "toml", "tsx", "jsx",
+    "diff", "dockerfile", "ini", "xml", "markdown", "php", "ruby", "csharp", "powershell",
+    "lua", "r",
 }
 TRUNCATED = "\n\n(Content truncated.)"
 
@@ -40,6 +42,14 @@ class Emphasis:
 @dataclass
 class Strong:
     inlines: list
+
+
+@dataclass
+class Strikethrough:
+    inlines: list
+
+
+MARKERS = {Emphasis: "*", Strong: "**", Strikethrough: "~~"}
 
 
 @dataclass
@@ -242,8 +252,8 @@ class Renderer:
                 emit(" " * raw[:1].isspace() + content + " " * raw[-1:].isspace())
             elif isinstance(node, LineBreak):
                 emit("  \n")
-            elif isinstance(node, (Emphasis, Strong)):
-                marker = "**" if isinstance(node, Strong) else "*"
+            elif isinstance(node, tuple(MARKERS)):
+                marker = MARKERS[type(node)]
                 inner = self.inlines(node.inlines, depth + 1)
                 text = inner.strip()
                 # CommonMark ignores markers next to whitespace, so keep it outside them.

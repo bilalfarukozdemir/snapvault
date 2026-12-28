@@ -399,6 +399,53 @@ def test_deep_svg_preserves_article_text():
     assert body == "before\n\nafter"
 
 
+@pytest.mark.parametrize(("name", "expected"), [
+    ("rb", "ruby"), ("cs", "csharp"), ("ps1", "powershell"), ("md", "markdown"),
+    ("toml", "toml"), ("made-up", ""),
+])
+def test_article_code_language_names(name, expected):
+    _, body = parse_article(f'<main><pre><code class="language-{name}">x</code></pre></main>')
+    assert body == f"```{expected}\nx\n```"
+
+
+@pytest.mark.parametrize(("html", "expected"), [
+    ('<h2>Basic use<a class="headerlink" href="#basic-use">¶</a></h2>', "## Basic use"),
+    ('<h2>Basic use <span><a href="#basic-use">#</a></span></h2>', "## Basic use"),
+    ('<h2><a href="#basic-use">§</a> Basic use</h2>', "## Basic use"),
+    ('<h2>Basic use<a href="#basic-use"><svg><path></path></svg></a></h2>', "## Basic use"),
+    ('<h2>Basic use<a href="#basic-use">\u200b</a></h2>', "## Basic use"),
+    ('<h2><a href="#basic-use">Basic use</a></h2>',
+     "## [Basic use](<https://example.org/#basic-use>)"),
+    ('<h2>Use <a href="/b">#</a></h2>', r"## Use [\#](<https://example.org/b>)"),
+    ('<p>See <a href="#note">#</a></p>', r"See [\#](<https://example.org/#note>)"),
+])
+def test_article_heading_permalinks(html, expected):
+    assert parse_article(f"<main>{html}</main>")[1] == expected
+
+
+@pytest.mark.parametrize(("html", "expected"), [
+    ("x<sup>2</sup> is not x2", "x^2 is not x2"),
+    ("10<sup>-3</sup> m", "10^(-3) m"),
+    ("e<sup><i>n</i> + 1</sup> m", "e^(n + 1) m"),
+    ('a<sup><a href="https://example.org/1">1</a></sup> b', "a[1](<https://example.org/1>) b"),
+    ('a<sup class="reference">1</sup> b', "a b"),
+    ("a<sup> </sup>b", "a b"),
+])
+def test_article_superscript(html, expected):
+    assert parse_article(f"<main><p>{html}</p></main>")[1] == expected
+
+
+@pytest.mark.parametrize(("html", "expected"), [
+    ("old <del>gone</del> <s>price</s> <strike>x</strike> new", "old ~~gone~~ ~~price~~ ~~x~~ new"),
+    ("old<del> gone </del>new", "old ~~gone~~ new"),
+    ("<s>a <b>b</b></s>", "~~a **b**~~"),
+    ("a<del></del> b", "a b"),
+    ("literal ~~text~~ here", r"literal \~\~text\~\~ here"),
+])
+def test_article_struck_through_text(html, expected):
+    assert parse_article(f"<main><p>{html}</p></main>")[1] == expected
+
+
 @pytest.mark.parametrize(("html", "expected"), [
     ('<ul><li>a</li><li><img src="data:image/png;base64,AA"></li><li>b</li></ul>', "- a\n- b"),
     ('<blockquote><p><img src="data:image/png;base64,AA"></p></blockquote><p>b</p>', "b"),
