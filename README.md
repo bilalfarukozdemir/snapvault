@@ -13,6 +13,8 @@ snapvault https://en.wikipedia.org/wiki/Markdown
 This writes a note such as `2026-12-27-markdown.md` to the current folder and prints its path.
 It needs Python 3.11 or newer; `uv tool install snapvault` works too.
 
+- Give several links to save one note for each. A link that cannot be saved does not stop the
+  others.
 - `--to FOLDER` saves somewhere else, for example your Obsidian vault.
 - `--print` prints the note instead, so you can pipe it into another program or an AI agent.
 - Existing files are never overwritten. If a page cannot be read, the note still holds the
