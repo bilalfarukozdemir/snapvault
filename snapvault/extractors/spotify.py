@@ -6,23 +6,24 @@ from snapvault.render import Link, Paragraph
 
 PRIORITY = 10
 # Links shared from the app can carry a locale prefix such as /intl-tr/.
-TRACK = re.compile(r"(?:/intl-[A-Za-z-]+)?/track/([A-Za-z0-9]+)/?")
+ITEM = re.compile(
+    r"(?:/intl-[A-Za-z-]+)?/(track|album|episode|show|playlist)/([A-Za-z0-9]+)/?")
 
 
-def track_url(url):
-    """Return the track URL without locale and tracking parameters, or None."""
+def item(url):
+    """Return the kind and the URL without locale and tracking parameters, or None."""
     parts = urlsplit(url)
-    match = TRACK.fullmatch(parts.path) if parts.hostname == "open.spotify.com" else None
-    return f"https://open.spotify.com/track/{match[1]}" if match else None
+    match = ITEM.fullmatch(parts.path) if parts.hostname == "open.spotify.com" else None
+    return (match[1], f"https://open.spotify.com/{match[1]}/{match[2]}") if match else None
 
 
 def matches(capture):
-    return capture["kind"] == "url" and track_url(capture["url"]) is not None
+    return capture["kind"] == "url" and item(capture["url"]) is not None
 
 
 def extract(capture, ctx):
-    url = track_url(capture["url"])
-    fallback = Note(fallback_title(url), [Paragraph([Link("Open track", url)])])
+    kind, url = item(capture["url"])
+    fallback = Note(fallback_title(url), [Paragraph([Link(f"Open {kind}", url)])])
     try:
         fetched = ctx.get("https://open.spotify.com/oembed", params={"url": url})
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
@@ -34,5 +35,5 @@ def extract(capture, ctx):
             raise ValueError("Missing title")
         return Note(title, [Paragraph([Link(title, url)])])
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
-        fallback.warnings.append("parse failed: invalid track metadata")
+        fallback.warnings.append(f"parse failed: invalid {kind} metadata")
         return fallback
