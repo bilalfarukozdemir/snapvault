@@ -397,3 +397,14 @@ def test_deep_svg_preserves_article_text():
         + "</g>" * 300 + "</svg><p>after</p></main>"
     )
     assert body == "before\n\nafter"
+
+
+@pytest.mark.parametrize(("html", "expected"), [
+    ("old <del>gone</del> <s>price</s> <strike>x</strike> new", "old ~~gone~~ ~~price~~ ~~x~~ new"),
+    ("old<del> gone </del>new", "old ~~gone~~ new"),
+    ("<s>a <b>b</b></s>", "~~a **b**~~"),
+    ("a<del></del> b", "a b"),
+    ("literal ~~text~~ here", r"literal \~\~text\~\~ here"),
+])
+def test_article_struck_through_text(html, expected):
+    assert parse_article(f"<main><p>{html}</p></main>")[1] == expected
