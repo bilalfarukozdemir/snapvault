@@ -264,6 +264,7 @@ LANGUAGE_CLASS = re.compile(r"(?<!\S)(?:language|lang)-(\S+)")
 LANGUAGE_NAMES = {
     "javascript": "js", "typescript": "ts", "shell": "sh", "py": "python", "yml": "yaml",
     "c++": "cpp", "golang": "go", "rs": "rust", "kt": "kotlin",
+    "rb": "ruby", "cs": "csharp", "ps1": "powershell", "md": "markdown",
 }
 
 

@@ -247,3 +247,11 @@ def test_exclamation_and_hyphen_only_escape_when_needed():
     assert render_blocks([Paragraph([Text("!"), Link("click", "https://example.org")])]) == (
         r"\![click](<https://example.org>)"
     )
+
+
+@pytest.mark.parametrize("lang", [
+    "toml", "tsx", "jsx", "diff", "dockerfile", "ini", "xml", "markdown", "php", "ruby",
+    "csharp", "powershell", "lua", "r",
+])
+def test_code_block_keeps_common_languages(lang):
+    assert render_blocks([CodeBlock("x", lang)]) == f"```{lang}\nx\n```"
