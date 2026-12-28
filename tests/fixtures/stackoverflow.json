@@ -1,0 +1,11 @@
+{
+  "items": [
+    {
+      "question_id": 123,
+      "title": "Why is &quot;a &lt; b&quot; false?",
+      "body": "<p>Some <em>sample</em> text:</p>\n<pre><code>a &lt; b\n</code></pre>\n",
+      "tags": ["python", "c++"]
+    }
+  ],
+  "has_more": false
+}

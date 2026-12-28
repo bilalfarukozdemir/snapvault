@@ -49,6 +49,8 @@ def run(tmp_path, result, url=URL):
     URL,
     URL + "/",
     "https://www.vimeo.com/12345678?share=copy",
+    "https://player.vimeo.com/video/12345678",
+    "https://player.vimeo.com/video/12345678?autoplay=1&title=0",
 ])
 def test_video(tmp_path, url):
     note, body = run(tmp_path, FIXTURE.read_text(), url)
@@ -92,3 +94,12 @@ def test_fallback(tmp_path, result, warning):
     assert note.title == fallback_title(URL)
     assert body == f"[Open video](<{URL}>)"
     assert note.warnings == [warning]
+
+
+@pytest.mark.parametrize("url", [
+    "https://player.vimeo.com/12345678",
+    "https://player.vimeo.com/video/abc",
+    "https://player.vimeo.com.example.org/video/12345678",
+])
+def test_other_player_links_are_refused(url):
+    assert vimeo.video_url(url) is None
