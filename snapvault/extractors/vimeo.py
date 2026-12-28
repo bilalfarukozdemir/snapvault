@@ -6,14 +6,18 @@ from snapvault.render import Link, Paragraph, Text
 
 PRIORITY = 10
 VIDEO = re.compile(r"/([0-9]+)/?")
+PLAYER = re.compile(r"/video/([0-9]+)/?")
 
 
 def video_url(url):
-    """Return the canonical Vimeo video URL for a vimeo.com/{id} link, or None."""
+    """Return the canonical Vimeo video URL for a vimeo.com or player link, or None."""
     parts = urlsplit(url)
-    if parts.hostname not in {"vimeo.com", "www.vimeo.com"}:
+    if parts.hostname in {"vimeo.com", "www.vimeo.com"}:
+        match = VIDEO.fullmatch(parts.path)
+    elif parts.hostname == "player.vimeo.com":
+        match = PLAYER.fullmatch(parts.path)
+    else:
         return None
-    match = VIDEO.fullmatch(parts.path)
     return f"https://vimeo.com/{match[1]}" if match else None
 
 

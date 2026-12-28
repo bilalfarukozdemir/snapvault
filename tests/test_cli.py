@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from jsonschema import Draft202012Validator
 
+from snapvault import capture
 from snapvault.__main__ import main
 from snapvault.processor import process
 
@@ -109,3 +110,19 @@ def test_missing_repo_root_is_reported_without_creation(repo, monkeypatch, capsy
     assert run(monkeypatch, *args, "--repo-root", str(missing)) == 1
     assert "repo-root" in capsys.readouterr().out
     assert not missing.exists()
+
+
+def not_installed(name):
+    raise capture.PackageNotFoundError(name)
+
+
+@pytest.mark.parametrize(("version", "expected"), [
+    (lambda name: "0.7.0", "snapvault 0.7.0\n"),
+    (not_installed, "snapvault dev\n"),
+])
+def test_version(monkeypatch, capsys, version, expected):
+    monkeypatch.setattr(capture, "version", version)
+    with pytest.raises(SystemExit) as exit_info:
+        run(monkeypatch, "--version")
+    assert exit_info.value.code == 0
+    assert capsys.readouterr().out == expected

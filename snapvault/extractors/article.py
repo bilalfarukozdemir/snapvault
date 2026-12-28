@@ -19,6 +19,7 @@ from snapvault.render import (
     ListBlock,
     Paragraph,
     Quote,
+    Strikethrough,
     Strong,
     Text,
 )
@@ -49,7 +50,7 @@ class Element:
     tag: str
     attrs: dict = field(default_factory=dict)
     children: list = field(default_factory=list)
-
+    is_control: bool = False
 
     @cached_property
     def noise(self):
@@ -73,7 +74,8 @@ def is_noise(node):
 
 
 def is_hidden(node):
-    return node.tag in HIDDEN | CONTROLS or is_noise(node) or node.concealed
+    return (node.tag in HIDDEN | CONTROLS or node.is_control or is_noise(node)
+            or node.concealed)
 
 
 class ArticleParser(HTMLParser):
@@ -122,9 +124,11 @@ class ArticleParser(HTMLParser):
                 self.overflow.append(tag)
                 self.overflow_counts[tag] += 1
             return
-        node = Element(tag, dict(attrs))
-        self.stack[-1].children.append(node)
         ancestors = {parent.tag for parent in self.stack}
+        # A button in a heading or <summary> is often the title of a section.
+        is_control = tag == "button" and not ancestors & (HEADINGS | {"summary"})
+        node = Element(tag, dict(attrs), is_control=is_control)
+        self.stack[-1].children.append(node)
         if tag == "title" and self.title is None and "head" in ancestors and not (
             ancestors & (HIDDEN - {"head"})
         ) and not any(is_noise(parent) for parent in self.stack) and not is_noise(node):
@@ -216,13 +220,37 @@ def inline(node, url):
                     pass  # A malformed lazy URL must not discard the rest of the article.
         return [Image(urljoin(url, src), node.attrs.get("alt") or "")] if src else []
     children = [item for child in node.children for item in inline(child, url)]
+    if node.tag == "sup" and children and all(
+            isinstance(item, (Text, Emphasis, Strong)) for item in children):
+        # A footnote marker is a link and stays one.
+        text = " ".join(plain(node).split())
+        if text:
+            return [Text(f"^{text}" if text.isalnum() else f"^({text})")]
     if node.tag in {"em", "i"}:
         return [Emphasis(children)]
     if node.tag in {"strong", "b"}:
         return [Strong(children)]
+    if node.tag in {"del", "s", "strike"}:
+        return [Strikethrough(children)]
     if node.tag == "code":
         return as_code(children)
     return children
+
+
+def is_permalink(node):
+    """The "link to this section" that documentation sites add to a heading."""
+    if isinstance(node, str) or node.tag != "a":
+        return False
+    # Docusaurus puts a zero-width space in the link.
+    text = plain(node).replace("\u200b", "").strip()
+    return (node.attrs.get("href") or "").strip().startswith("#") and text in {"", "¶", "#", "§"}
+
+
+def without_permalinks(node):
+    if isinstance(node, str):
+        return node
+    return Element(node.tag, node.attrs, [
+        without_permalinks(child) for child in node.children if not is_permalink(child)])
 
 
 def as_code(inlines):
@@ -231,7 +259,7 @@ def as_code(inlines):
     for item in inlines:
         if isinstance(item, Text):
             result.append(Code(item.text))
-        elif isinstance(item, (Emphasis, Strong)):
+        elif isinstance(item, (Emphasis, Strong, Strikethrough)):
             result.extend(as_code(item.inlines))
         else:
             result.append(item)
@@ -249,6 +277,7 @@ LANGUAGE_CLASS = re.compile(r"(?<!\S)(?:language|lang)-(\S+)")
 LANGUAGE_NAMES = {
     "javascript": "js", "typescript": "ts", "shell": "sh", "py": "python", "yml": "yaml",
     "c++": "cpp", "golang": "go", "rs": "rust", "kt": "kotlin",
+    "rb": "ruby", "cs": "csharp", "ps1": "powershell", "md": "markdown",
 }
 
 
@@ -316,7 +345,7 @@ def blocks(nodes, url):
         if contains_blocks(node):
             flush()
             if tag in HEADINGS:
-                result.append(Heading(int(tag[1]), inline(node, url)))
+                result.append(Heading(int(tag[1]), inline(without_permalinks(node), url)))
             elif tag == "pre":
                 result.append(CodeBlock(plain(node).strip("\r\n"), code_language(node)))
             elif tag == "blockquote":
@@ -340,7 +369,7 @@ def blocks(nodes, url):
 def has_text(inlines):
     return any(
         item.text.strip() if isinstance(item, (Text, Code))
-        else has_text(item.inlines) if isinstance(item, (Emphasis, Strong))
+        else has_text(item.inlines) if isinstance(item, (Emphasis, Strong, Strikethrough))
         else not isinstance(item, LineBreak)
         for item in inlines
     )
@@ -353,6 +382,28 @@ def has_content(block):
     if isinstance(block, ListBlock):
         return any(block.items)
     return bool(block.blocks if isinstance(block, Quote) else block.text.strip())
+
+
+def heading_text(inlines):
+    return "".join(
+        item.text if isinstance(item, (Text, Code, Link))
+        else heading_text(item.inlines) if isinstance(item, (Emphasis, Strong))
+        else " " for item in inlines
+    )
+
+
+def without_repeated_title(title, body):
+    """Drop a first level 1 heading that says the same as the title, which may add a site name."""
+    for index, block in enumerate(body):
+        if isinstance(block, Heading) and block.level == 1:
+            text = " ".join(heading_text(block.inlines).split())
+            rest = body[:index] + body[index + 1:]
+            same = " ".join(title.split()).startswith(
+                tuple(text + separator for separator in (" | ", " - ", " – ", " — ", " · ")))
+            if text and rest and (same or text == " ".join(title.split())):
+                return text, rest
+            break
+    return title, body
 
 
 def matches(capture):
@@ -381,6 +432,6 @@ def extract(capture, ctx):
             return Note(title, fallback, warnings=["parse failed: no article content"])
         if parser.title:
             title = "".join(plain(child) for child in parser.title.children).strip() or title
-        return Note(title, body)
+        return Note(*without_repeated_title(title, body))
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
         return Note(title, fallback, warnings=["parse failed: invalid article"])
