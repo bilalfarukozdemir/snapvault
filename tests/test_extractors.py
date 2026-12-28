@@ -444,3 +444,11 @@ def test_article_superscript(html, expected):
 ])
 def test_article_struck_through_text(html, expected):
     assert parse_article(f"<main><p>{html}</p></main>")[1] == expected
+
+
+@pytest.mark.parametrize(("html", "expected"), [
+    ('<ul><li>a</li><li><img src="data:image/png;base64,AA"></li><li>b</li></ul>', "- a\n- b"),
+    ('<blockquote><p><img src="data:image/png;base64,AA"></p></blockquote><p>b</p>', "b"),
+])
+def test_article_items_left_empty_by_dropped_images(html, expected):
+    assert parse_article(f"<main>{html}</main>")[1] == expected
