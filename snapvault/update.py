@@ -25,6 +25,8 @@ USER_EDITED = ("snapvault.yml", "templates")
 # The processor only works as a whole, so these are updated together or not at all.
 CORE = ("snapvault", "spec", "pyproject.toml", ".github/constraints.txt",
         ".github/workflows/process.yml")
+# Only for developing the iOS app. Not added to a repository that has none of it.
+DEVELOPMENT = ("ios", ".github/workflows/ios.yml")
 TIMEOUT = 300
 # Set by Git while it runs a hook or an alias. They would point these commands at other places.
 GIT_PLACES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX",
@@ -123,6 +125,12 @@ def folder_removed(path, mine, base):
                and not any(name.startswith(folder) for name in mine) for folder in folders)
 
 
+def unwanted_development(path, mine):
+    """Whether this file belongs to a development part that the repository does not have."""
+    return any(under(path, (part,)) and not any(under(name, (part,)) for name in mine)
+               for part in DEVELOPMENT)
+
+
 def untouched_files(root, head, source, revision):
     """Return the files the repository was created with, and those of them that never changed
     since and were published upstream at any time."""
@@ -151,7 +159,8 @@ def make_plan(mine, base, target, published, user_data, overwrite=False, created
             if base is None or old != new:
                 plan.review.append(path)
         elif have is None and old is None and path not in created:
-            if core or (base is not None and not folder_removed(path, mine, base)):
+            if core or (base is not None and not folder_removed(path, mine, base)
+                        and not unwanted_development(path, mine)):
                 plan.added[path] = new
         elif have is None and not core:
             continue  # The user removed it.
