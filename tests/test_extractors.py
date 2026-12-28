@@ -397,3 +397,13 @@ def test_deep_svg_preserves_article_text():
         + "</g>" * 300 + "</svg><p>after</p></main>"
     )
     assert body == "before\n\nafter"
+
+
+@pytest.mark.parametrize(("html", "expected"), [
+    ("<button>Copy page<span>Copy</span></button><p>a <button>Share</button></p>", "a"),
+    ("<h2><button>Section</button></h2><p>a</p>", "## Section\n\na"),
+    ("<details><summary><span><button>More</button></span></summary><p>a</p></details>",
+     "More\n\na"),
+])
+def test_article_buttons(html, expected):
+    assert parse_article(f"<main>{html}</main>")[1] == expected
