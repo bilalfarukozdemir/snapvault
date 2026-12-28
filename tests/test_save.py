@@ -5,6 +5,7 @@ import pytest
 import yaml
 
 from snapvault import __main__ as cli
+from snapvault.models import Context
 from snapvault.save import make_note, save, write_new
 
 NOW = datetime(2026, 12, 27, 9, 30, tzinfo=UTC)
@@ -112,3 +113,19 @@ def test_errors_are_one_line_on_stderr(tmp_path, monkeypatch, capsys, args, mess
     assert cli.main() == 1
     captured = capsys.readouterr()
     assert captured.out == "" and captured.err == f"Could not save the link: {message}\n"
+
+
+def test_several_links_are_saved_and_a_bad_one_does_not_stop_the_others(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr("snapvault.save.Context", lambda folder, http: Context(folder, HTTP()))
+    arguments = ["snapvault", URL, "ftp://example.com", URL + "b", "--to", str(tmp_path)]
+    monkeypatch.setattr(sys, "argv", arguments)
+    assert cli.main() == 1
+    captured = capsys.readouterr()
+    paths = captured.out.splitlines()
+    assert len(paths) == 2 and sorted(paths) == sorted(map(str, tmp_path.iterdir()))
+    assert captured.err == (
+        "Could not save ftp://example.com: Expected an http:// or https:// link\n")
+
+    monkeypatch.setattr(sys, "argv", ["snapvault", "save", URL, URL + "b", "--print"])
+    assert cli.main() == 0
+    assert capsys.readouterr().out.count("---\ntitle: Café İstanbul\n") == 2
