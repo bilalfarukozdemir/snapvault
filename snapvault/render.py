@@ -48,6 +48,11 @@ class Code:
 
 
 @dataclass
+class Checkbox:
+    checked: bool
+
+
+@dataclass
 class LineBreak:
     pass
 
@@ -240,6 +245,8 @@ class Renderer:
                     prefix = ""
                 content = f"{prefix}[{label}](<{destination}>)" if destination else label
                 emit(" " * raw[:1].isspace() + content + " " * raw[-1:].isspace())
+            elif isinstance(node, Checkbox):
+                emit("[x] " if node.checked else "[ ] ")
             elif isinstance(node, LineBreak):
                 emit("  \n")
             elif isinstance(node, (Emphasis, Strong)):

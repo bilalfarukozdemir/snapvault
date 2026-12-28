@@ -8,6 +8,7 @@ from urllib.parse import urljoin
 
 from snapvault.models import Note, fallback_title, fetch_warning
 from snapvault.render import (
+    Checkbox,
     Code,
     CodeBlock,
     Emphasis,
@@ -268,6 +269,35 @@ def ordered_list_start(value):
     return 1
 
 
+def leading_checkbox(node):
+    """Return the checkbox that a list item starts with, or None."""
+    for child in node.children:
+        if isinstance(child, str):
+            if child.strip():
+                return None
+        elif child.tag == "input":
+            kind = (child.attrs.get("type") or "").strip().lower()
+            return child if kind == "checkbox" and not is_hidden(child) else None
+        elif not is_hidden(child):
+            return None if child.tag in {"ul", "ol"} else leading_checkbox(child)
+    return None
+
+
+def list_item(node, url):
+    if not isinstance(node, Element) or node.tag != "li":
+        return blocks([node], url)
+    item = blocks(node.children, url)
+    checkbox = leading_checkbox(node)
+    if checkbox and item and isinstance(item[0], Paragraph):
+        inlines = item[0].inlines
+        while isinstance(inlines[0], Text) and not inlines[0].text.strip():
+            del inlines[0]
+        if isinstance(inlines[0], Text):
+            inlines[0] = Text(inlines[0].text.lstrip())
+        inlines.insert(0, Checkbox("checked" in checkbox.attrs))
+    return item
+
+
 def blocks(nodes, url):
     result, pending = [], []
 
@@ -295,8 +325,7 @@ def blocks(nodes, url):
                 ordered = tag == "ol"
                 start = ordered_list_start(node.attrs.get("start")) if ordered else 1
                 result.append(ListBlock([
-                    blocks(child.children if isinstance(child, Element) and child.tag == "li"
-                           else [child], url) for child in node.children
+                    list_item(child, url) for child in node.children
                     if not isinstance(child, str) or child.strip()
                     if not isinstance(child, Element) or not is_hidden(child)
                 ], ordered=ordered, start=start))
