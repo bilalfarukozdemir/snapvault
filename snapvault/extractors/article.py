@@ -18,6 +18,7 @@ from snapvault.render import (
     ListBlock,
     Paragraph,
     Quote,
+    Strikethrough,
     Strong,
     Text,
 )
@@ -225,6 +226,8 @@ def inline(node, url):
         return [Emphasis(children)]
     if node.tag in {"strong", "b"}:
         return [Strong(children)]
+    if node.tag in {"del", "s", "strike"}:
+        return [Strikethrough(children)]
     if node.tag == "code":
         return as_code(children)
     return children
@@ -252,7 +255,7 @@ def as_code(inlines):
     for item in inlines:
         if isinstance(item, Text):
             result.append(Code(item.text))
-        elif isinstance(item, (Emphasis, Strong)):
+        elif isinstance(item, (Emphasis, Strong, Strikethrough)):
             result.extend(as_code(item.inlines))
         else:
             result.append(item)
@@ -334,7 +337,7 @@ def blocks(nodes, url):
 def has_text(inlines):
     return any(
         item.text.strip() if isinstance(item, (Text, Code))
-        else has_text(item.inlines) if isinstance(item, (Emphasis, Strong))
+        else has_text(item.inlines) if isinstance(item, (Emphasis, Strong, Strikethrough))
         else not isinstance(item, LineBreak)
         for item in inlines
     )

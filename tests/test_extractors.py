@@ -433,3 +433,14 @@ def test_article_heading_permalinks(html, expected):
 ])
 def test_article_superscript(html, expected):
     assert parse_article(f"<main><p>{html}</p></main>")[1] == expected
+
+
+@pytest.mark.parametrize(("html", "expected"), [
+    ("old <del>gone</del> <s>price</s> <strike>x</strike> new", "old ~~gone~~ ~~price~~ ~~x~~ new"),
+    ("old<del> gone </del>new", "old ~~gone~~ new"),
+    ("<s>a <b>b</b></s>", "~~a **b**~~"),
+    ("a<del></del> b", "a b"),
+    ("literal ~~text~~ here", r"literal \~\~text\~\~ here"),
+])
+def test_article_struck_through_text(html, expected):
+    assert parse_article(f"<main><p>{html}</p></main>")[1] == expected

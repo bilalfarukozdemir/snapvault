@@ -45,6 +45,14 @@ class Strong:
 
 
 @dataclass
+class Strikethrough:
+    inlines: list
+
+
+MARKERS = {Emphasis: "*", Strong: "**", Strikethrough: "~~"}
+
+
+@dataclass
 class Code:
     text: str
 
@@ -244,8 +252,8 @@ class Renderer:
                 emit(" " * raw[:1].isspace() + content + " " * raw[-1:].isspace())
             elif isinstance(node, LineBreak):
                 emit("  \n")
-            elif isinstance(node, (Emphasis, Strong)):
-                marker = "**" if isinstance(node, Strong) else "*"
+            elif isinstance(node, tuple(MARKERS)):
+                marker = MARKERS[type(node)]
                 inner = self.inlines(node.inlines, depth + 1)
                 text = inner.strip()
                 # CommonMark ignores markers next to whitespace, so keep it outside them.
