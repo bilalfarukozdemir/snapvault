@@ -9,7 +9,7 @@ PRIORITY = 10
 
 def matches(capture):
     return capture["kind"] == "url" and urlsplit(capture["url"]).hostname in {
-        "x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"
+        "x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"
     }
 
 

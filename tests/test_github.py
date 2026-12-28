@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -88,3 +89,18 @@ def test_fallback(tmp_path, result, warning):
     assert note.title == fallback_title(URL)
     assert body == f"[Open repository](<{URL}>)"
     assert note.warnings == [warning]
+
+
+@pytest.mark.parametrize(("changes", "expected"), [
+    ({"stargazers_count": 12, "language": "Rust", "license": {"spdx_id": "MIT"},
+      "topics": ["python", "packaging"]},
+     {"stars": 12, "language": "Rust", "license": "MIT", "topics": ["python", "packaging"]}),
+    ({"stargazers_count": 0, "language": None, "license": None, "topics": []}, {"stars": 0}),
+    ({"stargazers_count": "many", "language": 1, "license": {"spdx_id": "NOASSERTION"},
+      "topics": None}, {}),
+])
+def test_metadata(tmp_path, changes, expected):
+    data = {"full_name": "example/sample", "description": "Text"} | changes
+    note, body = run(tmp_path, json.dumps(data))
+    assert note.metadata == expected
+    assert (body, note.warnings) == ("Text", [])
