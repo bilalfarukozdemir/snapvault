@@ -215,6 +215,12 @@ def inline(node, url):
                     pass  # A malformed lazy URL must not discard the rest of the article.
         return [Image(urljoin(url, src), node.attrs.get("alt") or "")] if src else []
     children = [item for child in node.children for item in inline(child, url)]
+    if node.tag == "sup" and children and all(
+            isinstance(item, (Text, Emphasis, Strong)) for item in children):
+        # A footnote marker is a link and stays one.
+        text = " ".join(plain(node).split())
+        if text:
+            return [Text(f"^{text}" if text.isalnum() else f"^({text})")]
     if node.tag in {"em", "i"}:
         return [Emphasis(children)]
     if node.tag in {"strong", "b"}:

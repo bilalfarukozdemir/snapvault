@@ -421,3 +421,15 @@ def test_article_code_language_names(name, expected):
 ])
 def test_article_heading_permalinks(html, expected):
     assert parse_article(f"<main>{html}</main>")[1] == expected
+
+
+@pytest.mark.parametrize(("html", "expected"), [
+    ("x<sup>2</sup> is not x2", "x^2 is not x2"),
+    ("10<sup>-3</sup> m", "10^(-3) m"),
+    ("e<sup><i>n</i> + 1</sup> m", "e^(n + 1) m"),
+    ('a<sup><a href="https://example.org/1">1</a></sup> b', "a[1](<https://example.org/1>) b"),
+    ('a<sup class="reference">1</sup> b', "a b"),
+    ("a<sup> </sup>b", "a b"),
+])
+def test_article_superscript(html, expected):
+    assert parse_article(f"<main><p>{html}</p></main>")[1] == expected
