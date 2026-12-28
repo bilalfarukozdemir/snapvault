@@ -452,3 +452,13 @@ def test_article_struck_through_text(html, expected):
 ])
 def test_article_items_left_empty_by_dropped_images(html, expected):
     assert parse_article(f"<main>{html}</main>")[1] == expected
+
+
+@pytest.mark.parametrize(("html", "expected"), [
+    ("<button>Copy page<span>Copy</span></button><p>a <button>Share</button></p>", "a"),
+    ("<h2><button>Section</button></h2><p>a</p>", "## Section\n\na"),
+    ("<details><summary><span><button>More</button></span></summary><p>a</p></details>",
+     "More\n\na"),
+])
+def test_article_buttons(html, expected):
+    assert parse_article(f"<main>{html}</main>")[1] == expected

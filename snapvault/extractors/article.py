@@ -49,7 +49,7 @@ class Element:
     tag: str
     attrs: dict = field(default_factory=dict)
     children: list = field(default_factory=list)
-
+    is_control: bool = False
 
     @cached_property
     def noise(self):
@@ -73,7 +73,8 @@ def is_noise(node):
 
 
 def is_hidden(node):
-    return node.tag in HIDDEN | CONTROLS or is_noise(node) or node.concealed
+    return (node.tag in HIDDEN | CONTROLS or node.is_control or is_noise(node)
+            or node.concealed)
 
 
 class ArticleParser(HTMLParser):
@@ -122,9 +123,11 @@ class ArticleParser(HTMLParser):
                 self.overflow.append(tag)
                 self.overflow_counts[tag] += 1
             return
-        node = Element(tag, dict(attrs))
-        self.stack[-1].children.append(node)
         ancestors = {parent.tag for parent in self.stack}
+        # A button in a heading or <summary> is often the title of a section.
+        is_control = tag == "button" and not ancestors & (HEADINGS | {"summary"})
+        node = Element(tag, dict(attrs), is_control=is_control)
+        self.stack[-1].children.append(node)
         if tag == "title" and self.title is None and "head" in ancestors and not (
             ancestors & (HIDDEN - {"head"})
         ) and not any(is_noise(parent) for parent in self.stack) and not is_noise(node):
