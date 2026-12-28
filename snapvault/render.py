@@ -10,7 +10,9 @@ OUTPUT_LIMIT = 4_000_000
 MAX_LIST_NUMBER = 999_999_999
 LANGUAGES = {
     "python", "js", "ts", "json", "yaml", "bash", "sh", "html", "css", "sql",
-    "kotlin", "swift", "go", "rust", "java", "c", "cpp", "text",
+    "kotlin", "swift", "go", "rust", "java", "c", "cpp", "text", "toml", "tsx", "jsx",
+    "diff", "dockerfile", "ini", "xml", "markdown", "php", "ruby", "csharp", "powershell",
+    "lua", "r",
 }
 TRUNCATED = "\n\n(Content truncated.)"
 
@@ -43,8 +45,21 @@ class Strong:
 
 
 @dataclass
+class Strikethrough:
+    inlines: list
+
+
+MARKERS = {Emphasis: "*", Strong: "**", Strikethrough: "~~"}
+
+
+@dataclass
 class Code:
     text: str
+
+
+@dataclass
+class Checkbox:
+    checked: bool
 
 
 @dataclass
@@ -240,10 +255,12 @@ class Renderer:
                     prefix = ""
                 content = f"{prefix}[{label}](<{destination}>)" if destination else label
                 emit(" " * raw[:1].isspace() + content + " " * raw[-1:].isspace())
+            elif isinstance(node, Checkbox):
+                emit("[x] " if node.checked else "[ ] ")
             elif isinstance(node, LineBreak):
                 emit("  \n")
-            elif isinstance(node, (Emphasis, Strong)):
-                marker = "**" if isinstance(node, Strong) else "*"
+            elif isinstance(node, tuple(MARKERS)):
+                marker = MARKERS[type(node)]
                 inner = self.inlines(node.inlines, depth + 1)
                 text = inner.strip()
                 # CommonMark ignores markers next to whitespace, so keep it outside them.
@@ -285,19 +302,25 @@ class Renderer:
                     lang = ""
                 content = f"{fence}{lang}\n{code}\n{fence}"
             elif isinstance(node, Quote):
-                content = "\n".join("> " + line for line in self.blocks(
-                    node.blocks, depth + 1).split("\n"))
+                body = self.blocks(node.blocks, depth + 1)
+                if not body:
+                    continue
+                content = "\n".join("> " + line for line in body.split("\n"))
             elif isinstance(node, ListBlock):
                 items = []
-                for index, item in enumerate(node.items):
+                for item in node.items:
                     if self.remaining <= 0:
                         self.truncated = True
                         break
                     self.remaining -= 1
-                    number = min(node.start + index, MAX_LIST_NUMBER)
-                    marker = f"{number}. " if node.ordered else "- "
                     body = self.blocks(item, depth + 1)
+                    if item and not body:
+                        continue  # Its content was dropped. An item that was empty stays.
+                    number = min(node.start + len(items), MAX_LIST_NUMBER)
+                    marker = f"{number}. " if node.ordered else "- "
                     items.append(marker + body.replace("\n", "\n" + " " * len(marker)))
+                if not items:
+                    continue
                 content = "\n".join(items)
             else:
                 raise TypeError("Invalid block content")
