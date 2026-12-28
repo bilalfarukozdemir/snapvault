@@ -224,6 +224,22 @@ def inline(node, url):
     return children
 
 
+def is_permalink(node):
+    """The "link to this section" that documentation sites add to a heading."""
+    if isinstance(node, str) or node.tag != "a":
+        return False
+    # Docusaurus puts a zero-width space in the link.
+    text = plain(node).replace("\u200b", "").strip()
+    return (node.attrs.get("href") or "").strip().startswith("#") and text in {"", "¶", "#", "§"}
+
+
+def without_permalinks(node):
+    if isinstance(node, str):
+        return node
+    return Element(node.tag, node.attrs, [
+        without_permalinks(child) for child in node.children if not is_permalink(child)])
+
+
 def as_code(inlines):
     """A code span holds only text, so links and line breaks inside <code> stay outside it."""
     result = []
@@ -286,7 +302,7 @@ def blocks(nodes, url):
         if contains_blocks(node):
             flush()
             if tag in HEADINGS:
-                result.append(Heading(int(tag[1]), inline(node, url)))
+                result.append(Heading(int(tag[1]), inline(without_permalinks(node), url)))
             elif tag == "pre":
                 result.append(CodeBlock(plain(node).strip("\r\n"), code_language(node)))
             elif tag == "blockquote":
