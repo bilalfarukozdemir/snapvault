@@ -279,6 +279,7 @@ def contains_blocks(node):
 
 
 LANGUAGE_CLASS = re.compile(r"(?<!\S)(?:language|lang)-(\S+)")
+HIGHLIGHT_CLASS = re.compile(r"(?<!\S)highlight-source-(\S+)")
 LANGUAGE_NAMES = {
     "javascript": "js", "typescript": "ts", "shell": "sh", "py": "python", "yml": "yaml",
     "c++": "cpp", "golang": "go", "rs": "rust", "kt": "kotlin",
@@ -286,14 +287,28 @@ LANGUAGE_NAMES = {
 }
 
 
-def code_language(node):
-    """Read the language-* class that HTML recommends on <pre> or on the <code> inside it."""
+def highlight_language(node):
+    """Read GitHub's highlight-source-* class from a code block's wrapper element."""
+    if isinstance(node, Element):
+        match = HIGHLIGHT_CLASS.search((node.attrs.get("class") or "").lower())
+        if match:
+            return LANGUAGE_NAMES.get(match[1], match[1])
+    return ""
+
+
+def code_language(node, wrapper_language=""):
+    """Read the language-* class that HTML recommends on <pre> or on the <code> inside it.
+
+    GitHub instead puts highlight-source-* on the element wrapping the <pre>, so
+    that name is the fallback when the block itself carries no language class.
+    Unknown names are returned as-is; the renderer drops unsupported languages.
+    """
     for element in (node, *node.children):
         if isinstance(element, Element) and element.tag in {"pre", "code"}:
             match = LANGUAGE_CLASS.search((element.attrs.get("class") or "").lower())
             if match:
                 return LANGUAGE_NAMES.get(match[1], match[1])
-    return ""
+    return highlight_language(node) or wrapper_language
 
 
 def ordered_list_start(value):
@@ -317,10 +332,10 @@ def leading_checkbox(node):
     return None
 
 
-def list_item(node, url):
+def list_item(node, url, wrapper_language=""):
     if not isinstance(node, Element) or node.tag != "li":
-        return blocks([node], url)
-    item = blocks(node.children, url)
+        return blocks([node], url, wrapper_language)
+    item = blocks(node.children, url, highlight_language(node) or wrapper_language)
     checkbox = leading_checkbox(node)
     if checkbox and item and isinstance(item[0], Paragraph):
         inlines = item[0].inlines
@@ -332,7 +347,7 @@ def list_item(node, url):
     return item
 
 
-def blocks(nodes, url):
+def blocks(nodes, url, wrapper_language=""):
     result, pending = [], []
 
     def flush():
@@ -349,22 +364,24 @@ def blocks(nodes, url):
             continue
         if contains_blocks(node):
             flush()
+            child_language = highlight_language(node) or wrapper_language
             if tag in HEADINGS:
                 result.append(Heading(int(tag[1]), inline(without_permalinks(node), url)))
             elif tag == "pre":
-                result.append(CodeBlock(plain(node).strip("\r\n"), code_language(node)))
+                result.append(CodeBlock(
+                    plain(node).strip("\r\n"), code_language(node, wrapper_language)))
             elif tag == "blockquote":
-                result.append(Quote(blocks(node.children, url)))
+                result.append(Quote(blocks(node.children, url, child_language)))
             elif tag in {"ul", "ol"}:
                 ordered = tag == "ol"
                 start = ordered_list_start(node.attrs.get("start")) if ordered else 1
                 result.append(ListBlock([
-                    list_item(child, url) for child in node.children
+                    list_item(child, url, child_language) for child in node.children
                     if not isinstance(child, str) or child.strip()
                     if not isinstance(child, Element) or not is_hidden(child)
                 ], ordered=ordered, start=start))
             else:
-                result.extend(blocks(node.children, url))
+                result.extend(blocks(node.children, url, child_language))
         else:
             pending.extend(inline(node, url))
     flush()
@@ -432,7 +449,8 @@ def extract(capture, ctx):
         parser = ArticleParser()
         parser.feed(fetched.text)
         parser.close()
-        body = blocks((parser.main or parser.root).children, fetched.url or url)
+        body = blocks((parser.main or parser.root).children, fetched.url or url,
+                      highlight_language(parser.main) if parser.main else "")
         if not body:
             title = parser.meta.get("og:title") or title
             text = parser.meta.get("og:description") or parser.meta.get("description")
