@@ -32,6 +32,8 @@ def main():
                         help="folder for the notes; the current folder by default")
     saving.add_argument("--print", dest="to_stdout", action="store_true",
                         help="print the notes instead of writing files")
+    saving.add_argument("--title", metavar="TITLE",
+                        help="use this title for the note and its file name (one link only)")
     command = commands.add_parser("process")
     command.add_argument("--repo-root", type=Path, default=Path("."))
     command.add_argument("--dry-run", action="store_true")
@@ -54,10 +56,13 @@ def main():
         arguments.insert(0, "save")
     args = parser.parse_args(arguments)
     if args.command == "save":
+        if args.title is not None and len(args.urls) > 1:
+            print("Could not save: --title can only be used with one link", file=sys.stderr)
+            return 1
         failed = False
         for url in args.urls:
             try:
-                save(url, args.to, args.to_stdout)
+                save(url, args.to, args.to_stdout, title=args.title)
             except (OSError, ValueError) as exc:
                 link = "the link" if len(args.urls) == 1 else log_text(url)
                 print(f"Could not save {link}: {log_text(exc)}", file=sys.stderr)

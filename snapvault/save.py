@@ -27,8 +27,15 @@ warnings: {{warnings_yaml}}
 """
 
 
-def make_note(url, now=None, http=None):
-    """Fetch url and return (file name stem, Markdown, warnings)."""
+def make_note(url, now=None, http=None, title=None):
+    """Fetch url and return (file name stem, Markdown, warnings).
+
+    A given title replaces the page title in the note and its file name.
+    """
+    if title is not None:
+        title = " ".join(title.split())
+        if not title:
+            raise ValueError("--title must not be empty")
     scheme, separator, rest = url.partition("://")
     url = scheme.lower() + separator + rest
     if not URL_PATTERN.fullmatch(url) or not urlsplit(url).hostname:
@@ -44,6 +51,8 @@ def make_note(url, now=None, http=None):
     }
     with tempfile.TemporaryDirectory(prefix="snapvault-") as folder:
         note, source = extract(capture, Context(Path(folder), http))
+    if title is not None:
+        note.title = title
     markdown = render(TEMPLATE, capture, note, source, [])
     slug = make_slug(note.title) or capture["id"]
     return f"{capture['created_at'][:10]}-{slug}", markdown, note.warnings
@@ -68,11 +77,11 @@ def write_new(folder, stem, content):
         return path
 
 
-def save(url, folder=Path("."), to_stdout=False, now=None, http=None):
+def save(url, folder=Path("."), to_stdout=False, now=None, http=None, title=None):
     folder = Path(folder).expanduser()
     if not to_stdout and not folder.is_dir():
         raise ValueError(f"Folder does not exist: {folder}")
-    stem, markdown, warnings = make_note(url, now, http)
+    stem, markdown, warnings = make_note(url, now, http, title)
     for warning in warnings:
         print(f"Warning: {log_text(warning)}", file=sys.stderr)
     # Redirected output on Windows uses a legacy code page that cannot hold every note.
