@@ -22,6 +22,7 @@ from snapvault.render import (
     Strikethrough,
     Strong,
     Text,
+    safe_url,
 )
 
 PRIORITY = 100
@@ -193,6 +194,44 @@ def image_text(node):
     return " ".join(filter(None, [alt.strip(), *(image_text(child) for child in node.children)]))
 
 
+def media_link(node, url):
+    """Link the file without fetching it. A media element's src takes precedence."""
+    src = (node.attrs.get("src") or "").strip()
+    if not src:
+        source = next((child for child in node.children
+                       if isinstance(child, Element) and child.tag == "source"), None)
+        if source is not None:
+            src = (source.attrs.get("src") or "").strip()
+    if not src:
+        return None
+    try:
+        destination = urljoin(url, src)
+    except ValueError:
+        return None
+    if destination.lower().startswith(("http://", "https://")) and safe_url(destination):
+        return Link(node.tag.capitalize(), destination)
+    return None
+
+
+def split_linked_media(node, url):
+    """Separate playable descendants from an anchor so Markdown links do not nest."""
+    if isinstance(node, str) or is_hidden(node):
+        return node, []
+    if node.tag in {"audio", "video"}:
+        link = media_link(node, url)
+        if link:
+            return None, [link]
+    children, links = [], []
+    for child in node.children:
+        rest, media = split_linked_media(child, url)
+        if rest is not None:
+            children.append(rest)
+        links.extend(media)
+    if not links:
+        return node, []
+    return Element(node.tag, node.attrs, children, node.is_control), links
+
+
 def inline(node, url):
     if isinstance(node, str):
         normalized = " ".join(node.split())
@@ -209,8 +248,17 @@ def inline(node, url):
         if not (node.attrs.get("href") or "").strip():
             # A named anchor such as <a id="notes"> is a position in the page, not a link.
             return [item for child in node.children for item in inline(child, url)]
-        text = plain(node)
-        return [Link(text if text.strip() else image_text(node) or text, urljoin(url, node.attrs["href"]))]
+        rest, media = split_linked_media(node, url)
+        text = plain(rest)
+        label = text if text.strip() else image_text(rest) or text
+        if not media:
+            return [Link(label, urljoin(url, node.attrs["href"]))]
+        result = [Link(label.rstrip(), urljoin(url, node.attrs["href"]))] if label.strip() else []
+        for link in media:
+            if result:
+                result.append(Text(" "))
+            result.append(link)
+        return result
     if node.tag == "img":
         src = (node.attrs.get("src") or "").strip()
         if "alt" in node.attrs and not (node.attrs["alt"] or "").strip():
@@ -224,6 +272,10 @@ def inline(node, url):
                 except ValueError:
                     pass  # A malformed lazy URL must not discard the rest of the article.
         return [Image(urljoin(url, src), node.attrs.get("alt") or "")] if src else []
+    if node.tag in {"audio", "video"}:
+        link = media_link(node, url)
+        if link:
+            return [link]
     children = [item for child in node.children for item in inline(child, url)]
     if node.tag == "sup" and children and all(
             isinstance(item, (Text, Emphasis, Strong)) for item in children):
@@ -242,20 +294,23 @@ def inline(node, url):
     return children
 
 
-def is_permalink(node):
+def is_permalink(node, url):
     """The "link to this section" that documentation sites add to a heading."""
     if isinstance(node, str) or node.tag != "a":
         return False
     # Docusaurus puts a zero-width space in the link.
     text = plain(node).replace("\u200b", "").strip()
-    return (node.attrs.get("href") or "").strip().startswith("#") and text in {"", "¶", "#", "§"}
+    if (node.attrs.get("href") or "").strip().startswith("#") and text in {"", "¶", "#", "§"}:
+        # A media-only fragment anchor is content, not a decorative permalink.
+        return not split_linked_media(node, url)[1]
+    return False
 
 
-def without_permalinks(node):
+def without_permalinks(node, url):
     if isinstance(node, str):
         return node
     return Element(node.tag, node.attrs, [
-        without_permalinks(child) for child in node.children if not is_permalink(child)])
+        without_permalinks(child, url) for child in node.children if not is_permalink(child, url)])
 
 
 def as_code(inlines):
@@ -271,11 +326,13 @@ def as_code(inlines):
     return result
 
 
-def contains_blocks(node):
-    return isinstance(node, Element) and not is_hidden(node) and (
-        node.tag in BLOCK_TAGS
-        or any(contains_blocks(child) for child in node.children)
-    )
+def contains_blocks(node, url):
+    if not isinstance(node, Element) or is_hidden(node):
+        return False
+    # A playable media element becomes an inline link, even with block-level fallback text.
+    if node.tag in {"audio", "video"} and media_link(node, url):
+        return False
+    return node.tag in BLOCK_TAGS or any(contains_blocks(child, url) for child in node.children)
 
 
 LANGUAGE_CLASS = re.compile(r"(?<!\S)(?:language|lang)-(\S+)")
@@ -347,10 +404,10 @@ def blocks(nodes, url):
         tag = node.tag
         if is_hidden(node):
             continue
-        if contains_blocks(node):
+        if contains_blocks(node, url):
             flush()
             if tag in HEADINGS:
-                result.append(Heading(int(tag[1]), inline(without_permalinks(node), url)))
+                result.append(Heading(int(tag[1]), inline(without_permalinks(node, url), url)))
             elif tag == "pre":
                 result.append(CodeBlock(plain(node).strip("\r\n"), code_language(node)))
             elif tag == "blockquote":
