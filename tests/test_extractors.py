@@ -227,6 +227,16 @@ def test_hostile_nesting_finishes_quickly_with_fallback(tmp_path, flood):
     ('<pre><code class="language-brainfuck">x</code></pre>', "```\nx\n```"),
     ('<pre><code class="slang-python">  x\n\n  y</code></pre>', "```\n  x\n\n  y\n```"),
     ("<pre>x</pre>", "```\nx\n```"),
+    ('<div class="highlight highlight-source-python"><pre>print(1)</pre></div>',
+     "```python\nprint(1)\n```"),
+    ('<div class="highlight-source-javascript"><div><pre>x</pre></div></div>',
+     "```js\nx\n```"),
+    ('<div class="highlight-source-made-up"><pre>x</pre></div>', "```\nx\n```"),
+    ('<div class="xhighlight-source-python"><pre>x</pre></div>', "```\nx\n```"),
+    ('<div class="highlight-source-python"><pre><code class="language-js">x</code></pre></div>',
+     "```js\nx\n```"),
+    ('<div class="highlight-source-python"><pre>x</pre></div><pre>y</pre>',
+     "```python\nx\n```\n\n```\ny\n```"),
 ])
 def test_code_block_language(html, expected):
     assert parse_article(f"<main>{html}</main>")[1] == expected
