@@ -194,6 +194,63 @@ def image_text(node):
     return " ".join(filter(None, [alt.strip(), *(image_text(child) for child in node.children)]))
 
 
+def srcset_size(descriptors):
+    """The number in "480w" or "2x". A size that makes no sense comes last."""
+    for descriptor in descriptors.split():
+        if descriptor[-1] in "wx" and re.fullmatch(r"\d+(?:\.\d+)?|\.\d+", descriptor[:-1]):
+            return float(descriptor[:-1])
+    return 0.0
+
+
+def srcset_image(srcset, url):
+    """The address of the largest usable image in srcset, or None."""
+    found, largest = None, -1.0
+    # A comma ends a candidate only after its address or its size: addresses may contain commas.
+    # HTML separates them with ASCII whitespace only.
+    for candidate in re.finditer(
+            r"([^ \t\n\f\r,][^ \t\n\f\r]*(?<!,))(?:[ \t\n\f\r]+([^ \t\n\f\r,][^,]*))?", srcset or ""):
+        size = srcset_size(candidate[2] or "1x")
+        if size <= largest:
+            continue
+        try:
+            address = urljoin(url, candidate[1])
+        except ValueError:
+            continue
+        if safe_url(address):
+            found, largest = address, size
+    return found
+
+
+def with_picture_source(picture, url):
+    """The children of picture. Its image gets the first usable <source> if its own srcset has none."""
+    source, children = None, list(picture.children)
+    for index, child in enumerate(children):
+        if isinstance(child, str):
+            continue
+        if child.tag == "source":
+            source = source or srcset_image(child.attrs.get("srcset"), url)
+        elif child.tag == "img":
+            if source and not srcset_image(child.attrs.get("srcset"), url):
+                children[index] = Element("img", {**child.attrs, "srcset": source})
+            break  # A picture has one image. More would copy a long address many times.
+    return children
+
+
+def image_address(node, url):
+    """The usable address of an image. Without one, the first that at least names something."""
+    named = ""
+    for name in ("src", "data-src"):  # Lazy-loaded images have a placeholder in src, or nothing.
+        value = (node.attrs.get(name) or "").strip()
+        try:
+            address = urljoin(url, value) if value else ""
+        except ValueError:
+            continue  # A malformed address must not discard the rest of the article.
+        if safe_url(address):
+            return address
+        named = named or address
+    return srcset_image(node.attrs.get("srcset"), url) or named
+
+
 class _MediaLink(Link):
     """A link produced by an audio or video element, not an ordinary anchor."""
 
@@ -264,23 +321,16 @@ def inline(node, url):
             result.append(link)
         return result
     if node.tag == "img":
-        src = (node.attrs.get("src") or "").strip()
         if "alt" in node.attrs and not (node.attrs["alt"] or "").strip():
             return []  # An empty alt attribute marks a decorative image.
-        if not src or src.lower().startswith("data:"):
-            # Lazy-loaded images may use an inline placeholder or omit src entirely.
-            lazy_src = (node.attrs.get("data-src") or "").strip()
-            if lazy_src:
-                try:
-                    return [Image(urljoin(url, lazy_src), node.attrs.get("alt") or "")]
-                except ValueError:
-                    pass  # A malformed lazy URL must not discard the rest of the article.
-        return [Image(urljoin(url, src), node.attrs.get("alt") or "")] if src else []
+        address = image_address(node, url)
+        return [Image(address, node.attrs.get("alt") or "")] if address else []
     if node.tag in {"audio", "video"}:
         link = media_link(node, url)
         if link:
             return [link]
-    children = [item for child in node.children for item in inline(child, url)]
+    nodes = with_picture_source(node, url) if node.tag == "picture" else node.children
+    children = [item for child in nodes for item in inline(child, url)]
     if node.tag == "sup" and children and all(
             isinstance(item, (Text, Emphasis, Strong)) for item in children):
         # A footnote marker is a link and stays one.
