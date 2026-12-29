@@ -194,6 +194,10 @@ def image_text(node):
     return " ".join(filter(None, [alt.strip(), *(image_text(child) for child in node.children)]))
 
 
+class _MediaLink(Link):
+    """A link produced by an audio or video element, not an ordinary anchor."""
+
+
 def media_link(node, url):
     """Link the file without fetching it. A media element's src takes precedence."""
     src = (node.attrs.get("src") or "").strip()
@@ -209,7 +213,7 @@ def media_link(node, url):
     except ValueError:
         return None
     if destination.lower().startswith(("http://", "https://")) and safe_url(destination):
-        return Link(node.tag.capitalize(), destination)
+        return _MediaLink(node.tag.capitalize(), destination)
     return None
 
 
@@ -326,6 +330,37 @@ def as_code(inlines):
     return result
 
 
+def _media_edge(item, reverse=False):
+    """Whether the first/last visible inline is a media link; None for empty content."""
+    if isinstance(item, (Emphasis, Strong, Strikethrough)):
+        children = reversed(item.inlines) if reverse else item.inlines
+        for child in children:
+            edge = _media_edge(child, reverse)
+            if edge is not None:
+                return edge
+        return None
+    if isinstance(item, Text) and not item.text:
+        return None
+    return isinstance(item, _MediaLink)
+
+
+def space_media_links(inlines):
+    """Separate only touching media links, retaining existing text and formatting."""
+    result = []
+    previous_media = False
+    for item in inlines:
+        if isinstance(item, (Emphasis, Strong, Strikethrough)):
+            item = type(item)(space_media_links(item.inlines))
+        first = _media_edge(item)
+        if previous_media and first:
+            result.append(Text(" "))
+        result.append(item)
+        last = _media_edge(item, reverse=True)
+        if last is not None:
+            previous_media = last
+    return result
+
+
 def contains_blocks(node, url):
     if not isinstance(node, Element) or is_hidden(node):
         return False
@@ -409,7 +444,7 @@ def blocks(nodes, url, wrapper_language=""):
 
     def flush():
         if pending and any(not isinstance(item, Text) or item.text.strip() for item in pending):
-            result.append(Paragraph(pending[:]))
+            result.append(Paragraph(space_media_links(pending)))
         pending.clear()
 
     for node in nodes:
@@ -423,7 +458,8 @@ def blocks(nodes, url, wrapper_language=""):
             flush()
             child_language = highlight_language(node) or wrapper_language
             if tag in HEADINGS:
-                result.append(Heading(int(tag[1]), inline(without_permalinks(node, url), url)))
+                result.append(Heading(
+                    int(tag[1]), space_media_links(inline(without_permalinks(node, url), url))))
             elif tag == "pre":
                 result.append(CodeBlock(
                     plain(node).strip("\r\n"), code_language(node, wrapper_language)))
