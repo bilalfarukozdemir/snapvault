@@ -97,7 +97,7 @@ def test_title_without_ascii_letters_still_gets_a_name():
 ])
 def test_command_accepts_a_bare_link(monkeypatch, args):
     calls = []
-    monkeypatch.setattr(cli, "save", lambda url, to, out: calls.append((url, str(to), out)) or 0)
+    monkeypatch.setattr(cli, "save", lambda url, to, out, title=None: calls.append((url, str(to), out)) or 0)
     monkeypatch.setattr(sys, "argv", ["snapvault", *args])
     assert cli.main() == 0
     assert calls == [(URL, "notes", False)]
@@ -129,3 +129,29 @@ def test_several_links_are_saved_and_a_bad_one_does_not_stop_the_others(tmp_path
     monkeypatch.setattr(sys, "argv", ["snapvault", "save", URL, URL + "b", "--print"])
     assert cli.main() == 0
     assert capsys.readouterr().out.count("---\ntitle: Café İstanbul\n") == 2
+
+
+def test_title_option_replaces_the_page_title_and_file_name(tmp_path, capsys):
+    assert save(URL, tmp_path, now=NOW, http=HTTP(), title="  My   own title ") == 0
+    path = tmp_path / "2026-12-27-my-own-title.md"
+    assert capsys.readouterr().out == f"{path}\n"
+    content = path.read_text(encoding="utf-8")
+    fields = yaml.safe_load(content.split("---\n")[1])
+    assert fields["title"] == "My own title"
+    assert "# My own title" in content
+
+
+def test_title_with_several_links_is_an_error_before_any_fetch(monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(cli, "save", lambda *args, **kwargs: calls.append(args) or 0)
+    monkeypatch.setattr(sys, "argv", ["snapvault", URL, URL + "b", "--title", "Mine"])
+    assert cli.main() == 1
+    assert calls == []
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "Could not save: --title can only be used with one link\n"
+
+
+def test_empty_title_is_refused():
+    with pytest.raises(ValueError, match="--title must not be empty"):
+        make_note(URL, NOW, HTTP(), title="   ")
