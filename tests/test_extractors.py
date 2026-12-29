@@ -97,6 +97,97 @@ def test_article_structure(tmp_path):
     assert "[Image: picture](<https://example.org/image.png>)" in body
 
 
+@pytest.mark.parametrize("html,expected", [
+    ('<video src="/demo.mp4"></video>', "[Video](<https://example.org/demo.mp4>)"),
+    ('<audio src="song.ogg"></audio>', "[Audio](<https://example.org/news/song.ogg>)"),
+    ('<video><source src="/demo.mp4"><source src="/other.webm"></video>',
+     "[Video](<https://example.org/demo.mp4>)"),
+    ('<audio><source src="//media.example.org/song.ogg"><source src="/other.mp3"></audio>',
+     "[Audio](<https://media.example.org/song.ogg>)"),
+    ('<video src="/direct.mp4"><source src="/nested.mp4"></video>',
+     "[Video](<https://example.org/direct.mp4>)"),
+    ('<audio src=" "><source src="/song.m4a"></audio>',
+     "[Audio](<https://example.org/song.m4a>)"),
+    ('<video src="/demo.mp4"><p>Fallback text</p></video>',
+     "[Video](<https://example.org/demo.mp4>)"),
+    ('<video src="/my video.mp4?x=1&amp;y=2"></video>',
+     "[Video](<https://example.org/my%20video.mp4?x=1&y=2>)"),
+    ('<a href="/details"><video src="/demo.mp4"></video></a>',
+     "[Video](<https://example.org/demo.mp4>)"),
+    (('<p><a href="/details">Listen <span><audio><source src="/song.ogg">'
+      'Fallback</audio></span></a></p>'),
+     "[Listen](<https://example.org/details>) [Audio](<https://example.org/song.ogg>)"),
+    (('<a href="/details"><img src="/cover.png" alt="Cover">'
+      '<video src="/demo.mp4"></video></a>'),
+     "[Cover](<https://example.org/details>) [Video](<https://example.org/demo.mp4>)"),
+    ('<a href="/details">Listen <audio src="javascript:alert(1)">here</audio></a>',
+     "[Listen here](<https://example.org/details>)"),
+    ('<a href="/details">Read<span hidden><video src="/demo.mp4"></video></span></a>',
+     "[Read](<https://example.org/details>)"),
+    ('<h2><a href="#back"><video src="/demo.mp4"></video></a></h2>',
+     "## [Video](<https://example.org/demo.mp4>)"),
+    ('<h2><a href="#back"><audio src="/song.ogg"></audio></a></h2>',
+     "## [Audio](<https://example.org/song.ogg>)"),
+    ('<a href="/details">Watch <video src="/demo.mp4"><p>Fallback</p></video></a>',
+     "[Watch](<https://example.org/details>) [Video](<https://example.org/demo.mp4>)"),
+    ('<h2>Heading<a href="#back"><video src="/demo.mp4" hidden></video></a></h2>',
+     "## Heading"),
+    ('<h2>Heading<a href="#back"><audio src="javascript:alert(1)"></audio></a></h2>',
+     "## Heading"),
+    ('<video src="/demo.mp4" hidden></video><p>Visible</p>', "Visible"),
+    ('<p>Watch <strong><video src="/demo.mp4"></video></strong> here.</p>',
+     "Watch **[Video](<https://example.org/demo.mp4>)** here."),
+    ('<video><source src="/demo.mp4"></video><audio><source src="/song.ogg"></audio>',
+     "[Video](<https://example.org/demo.mp4>)[Audio](<https://example.org/song.ogg>)"),
+    ('<video src="https://[bad"><p>Fallback text</p></video>', "Fallback text"),
+    ('<audio src="javascript:alert(1)">Fallback text</audio>', "Fallback text"),
+    (('<audio><source src="data:audio/wav;base64,AA"><source src="/later.ogg">'
+      'Fallback text</audio>'), "Fallback text"),
+    ('<video><source><source src="/later.mp4">Fallback text</video>', "Fallback text"),
+    ('<video><track src="/captions.vtt">Fallback text</video>', "Fallback text"),
+])
+def test_article_media_links(tmp_path, html, expected):
+    url = "https://example.org/news/story"
+    requests = []
+
+    class ArticleHTTP:
+        def get(self, target, **kwargs):
+            requests.append(target)
+            assert target == url
+            return Response("<main>" + html + "</main>")
+
+    note, source = extract({"kind": "url", "url": url}, Context(tmp_path, ArticleHTTP()))
+    assert source == "article"
+    assert not note.warnings
+    assert render_blocks(note.blocks) == expected
+    assert requests == [url]  # Preserve a link; never download media.
+
+
+@pytest.mark.parametrize("html", ['<video></video>', '<audio src=""></audio>'])
+def test_article_media_without_source_falls_back(tmp_path, html):
+    url = "https://example.org/news/story"
+    note, source = extract({"kind": "url", "url": url}, Context(tmp_path, StubHTTP(html)))
+    assert source == "article"
+    assert note.warnings == ["parse failed: no article content"]
+    assert render_blocks(note.blocks) == "[Open article](<https://example.org/news/story>)"
+
+
+def test_article_media_fixture(tmp_path):
+    note, source = extract({"kind": "url", "url": "https://example.org/news/story"},
+                           Context(tmp_path, HTTP("article_media.html")))
+    assert source == "article"
+    assert note.title == "Field recording notes"
+    assert not note.warnings
+    assert render_blocks(note.blocks) == (
+        "Watch the demonstration:\n\n"
+        "[Video](<https://example.org/media/demo.mp4>)\n\n"
+        "Demonstration clip.\n\n"
+        "Listen to the recording:\n\n"
+        "[Audio](<https://example.org/news/recording.ogg>)\n\n"
+        "End of notes."
+    )
+
+
 def test_wikipedia_article_noise(tmp_path):
     capture = {"kind": "url", "url": "https://example.org/wiki/Article"}
     note, source = extract(capture, Context(tmp_path, HTTP("wikipedia.html")))
