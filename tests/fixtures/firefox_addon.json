@@ -1,18 +1,24 @@
 {
+  "id": 607454,
   "default_locale": "en-US",
   "name": {
-    "en-US": "Sample Add-on",
-    "fr": "Module compl\u00e9mentaire"
+    "en-US": "uBlock Origin",
+    "fr": "uBlock Origin"
   },
   "summary": {
-    "en-US": "A sample add-on for blocking distractions.",
-    "fr": "Un module compl\u00e9mentaire pour bloquer les distractions."
+    "en-US": "Finally, an efficient wide-spectrum content blocker. Easy on CPU and memory.",
+    "fr": "Un bloqueur de nuisances efficace, qui m\u00e9nagera votre processeur et votre m\u00e9moire vive."
   },
   "current_version": {
-    "version": "1.60.0"
+    "version": "1.78.2",
+    "license": {
+      "id": 6,
+      "is_custom": false,
+      "name": {
+        "en-US": "GNU General Public License v3.0 only"
+      },
+      "slug": "GPL-3.0-only"
+    }
   },
-  "license": {
-    "name": "GPL-3.0"
-  },
-  "average_daily_users": 9000000
+  "average_daily_users": 11077536
 }

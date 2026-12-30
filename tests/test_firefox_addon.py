@@ -48,27 +48,27 @@ def run(tmp_path, result, url=URL):
     return note, render_blocks(note.blocks)
 
 
+EN_SUMMARY = "Finally, an efficient wide-spectrum content blocker. Easy on CPU and memory."
+FR_SUMMARY = "Un bloqueur de nuisances efficace, qui ménagera votre processeur et votre mémoire vive."
+LICENSE = "GNU General Public License v3.0 only"
+
+
 @pytest.mark.parametrize("url,title,summary", [
-    (URL, "Sample Add-on", "A sample add-on for blocking distractions."),
-    ("https://addons.mozilla.org/firefox/addon/ublock-origin/", "Sample Add-on",
-     "A sample add-on for blocking distractions."),
-    ("https://addons.mozilla.org/en-US/firefox/addon/ublock-origin", "Sample Add-on",
-     "A sample add-on for blocking distractions."),
-    ("https://addons.mozilla.org/fr/firefox/addon/ublock-origin/", "Module complémentaire",
-     "Un module complémentaire pour bloquer les distractions."),
-    ("https://addons.mozilla.org/de/firefox/addon/ublock-origin/", "Sample Add-on",
-     "A sample add-on for blocking distractions."),
-    ("https://www.addons.mozilla.org/en-US/firefox/addon/ublock-origin/", "Sample Add-on",
-     "A sample add-on for blocking distractions."),
+    (URL, "uBlock Origin", EN_SUMMARY),
+    ("https://addons.mozilla.org/firefox/addon/ublock-origin/", "uBlock Origin", EN_SUMMARY),
+    ("https://addons.mozilla.org/en-US/firefox/addon/ublock-origin", "uBlock Origin", EN_SUMMARY),
+    ("https://addons.mozilla.org/fr/firefox/addon/ublock-origin/", "uBlock Origin", FR_SUMMARY),
+    ("https://addons.mozilla.org/de/firefox/addon/ublock-origin/", "uBlock Origin", EN_SUMMARY),
+    ("https://www.addons.mozilla.org/en-US/firefox/addon/ublock-origin/", "uBlock Origin", EN_SUMMARY),
 ])
 def test_addon(tmp_path, url, title, summary):
     note, body = run(tmp_path, FIXTURE.read_text(), url)
     assert note.title == title
-    assert note.metadata == {"version": "1.60.0", "license": "GPL-3.0", "daily_users": 9000000}
+    assert note.metadata == {"version": "1.78.2", "license": LICENSE, "daily_users": 11077536}
     assert summary in body
-    assert "Version: 1.60.0" in body
-    assert "License: GPL-3.0" in body
-    assert "Daily users: 9,000,000" in body
+    assert "Version: 1.78.2" in body
+    assert f"License: {LICENSE}" in body
+    assert "Daily users: 11,077,536" in body
     assert f"[Open on Firefox Add-ons](<{url}>)" in body
     assert note.warnings == []
 
@@ -79,8 +79,8 @@ def test_untranslated_text_uses_default_locale(tmp_path):
     del payload["summary"]["fr"]
     note, body = run(tmp_path, json.dumps(payload),
                      "https://addons.mozilla.org/fr/firefox/addon/ublock-origin/")
-    assert note.title == "Sample Add-on"
-    assert "A sample add-on for blocking distractions." in body
+    assert note.title == "uBlock Origin"
+    assert EN_SUMMARY in body
 
 
 @pytest.mark.parametrize("url", [
@@ -119,8 +119,6 @@ def test_fallback(tmp_path, result, warning):
     {"summary": None},
     {"current_version": {}},
     {"current_version": "1.0"},
-    {"license": {"name": "   "}},
-    {"license": "MIT"},
     {"average_daily_users": -1},
     {"average_daily_users": True},
     {"default_locale": None, "name": {"en-US": ""}},
@@ -131,6 +129,17 @@ def test_invalid_addon_metadata(tmp_path, changes):
     assert note.title == fallback_title(URL)
     assert body == f"[Open on Firefox Add-ons](<{URL}>)"
     assert note.warnings == ["parse failed: invalid add-on metadata"]
+
+
+@pytest.mark.parametrize("license_value", [None, {}, {"name": {}}, {"name": {"en-US": "   "}}])
+def test_missing_license_keeps_the_note(tmp_path, license_value):
+    payload = json.loads(FIXTURE.read_text())
+    payload["current_version"]["license"] = license_value
+    note, body = run(tmp_path, json.dumps(payload))
+    assert note.title == "uBlock Origin"
+    assert note.warnings == []
+    assert "License:" not in body
+    assert note.metadata == {"version": "1.78.2", "daily_users": 11077536}
 
 
 def test_summary_is_rendered_as_literal_text(tmp_path):

@@ -73,29 +73,32 @@ def extract(capture, ctx):
         summary = localized(data.get("summary"), language, default_locale)
         version_info = data.get("current_version")
         version = version_info.get("version") if isinstance(version_info, dict) else ""
-        license_info = data.get("license")
-        license_text = license_info.get("name") if isinstance(license_info, dict) else ""
+        license_info = version_info.get("license") if isinstance(version_info, dict) else None
+        license_name = license_info.get("name") if isinstance(license_info, dict) else None
+        license_text = localized(license_name, language, default_locale)
         users = data.get("average_daily_users")
         version = version.strip() if isinstance(version, str) else ""
-        license_text = license_text.strip() if isinstance(license_text, str) else ""
         if (
             not name
             or not summary
             or not version
-            or not license_text
             or type(users) is not int
             or users < 0
         ):
             raise ValueError("Missing add-on metadata")
 
+        details = [f"Version: {version}"]
+        if license_text:
+            details.append(f"License: {license_text}")
+        details.append(f"Daily users: {users:,}")
         body = [
             Paragraph([Text(summary)]),
-            Paragraph([Text(
-                f"Version: {version}\nLicense: {license_text}\nDaily users: {users:,}"
-            )]),
+            Paragraph([Text("\n".join(details))]),
             Paragraph([Link("Open on Firefox Add-ons", url)]),
         ]
-        metadata = {"version": version, "license": license_text, "daily_users": users}
+        metadata = {"version": version, "daily_users": users}
+        if license_text:
+            metadata["license"] = license_text
         return Note(name, body, metadata)
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
         fallback.warnings.append("parse failed: invalid add-on metadata")
