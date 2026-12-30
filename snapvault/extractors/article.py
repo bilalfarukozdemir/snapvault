@@ -326,6 +326,29 @@ def split_linked_media(node, url):
     return Element(node.tag, node.attrs, children, node.is_control), links
 
 
+VIDEO_EMBEDS = (
+    (re.compile(r"https://(?:www\.)?(?:youtube|youtube-nocookie)\.com"
+                r"/embed/([A-Za-z0-9_-]{11})(?:[?#/].*)?"),
+     "https://www.youtube.com/watch?v={}", "YouTube video"),
+    (re.compile(r"https://player\.vimeo\.com/video/(\d+)(?:[?#/].*)?"),
+     "https://vimeo.com/{}", "Vimeo video"),
+)
+
+
+def video_embed_link(node, url):
+    """Link a YouTube or Vimeo iframe to its video page. Other iframes, such as ads, stay hidden."""
+    src = (node.attrs.get("src") or "").strip()
+    try:
+        destination = urljoin(url, src) if src else ""
+    except ValueError:
+        return None
+    for pattern, watch_url, label in VIDEO_EMBEDS:
+        match = pattern.fullmatch(destination)
+        if match:
+            return Link(label, watch_url.format(match[1]))
+    return None
+
+
 def inline(node, url):
     if isinstance(node, str):
         normalized = " ".join(node.split())
@@ -334,6 +357,9 @@ def inline(node, url):
         if node[-1:].isspace() and node.strip():
             normalized += " "
         return [Text(normalized)]
+    if node.tag == "iframe":
+        link = video_embed_link(node, url)
+        return [link] if link else []
     if is_hidden(node):
         return []
     if node.tag == "br":
@@ -588,7 +614,7 @@ def blocks(nodes, url, wrapper_language=""):
             pending.extend(inline(node, url))
             continue
         tag = node.tag
-        if is_hidden(node):
+        if is_hidden(node) and tag != "iframe":  # iframe is hidden, but may be a video link
             continue
         if contains_blocks(node, url):
             flush()

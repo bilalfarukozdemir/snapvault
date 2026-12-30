@@ -206,6 +206,21 @@ def test_article_media_without_source_falls_back(tmp_path, html):
     assert render_blocks(note.blocks) == "[Open article](<https://example.org/news/story>)"
 
 
+@pytest.mark.parametrize("html, expected", [
+    ('<p>Watch <iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe> now.</p>',
+     "Watch [YouTube video](<https://www.youtube.com/watch?v=dQw4w9WgXcQ>) now."),
+    ('<p><iframe src="https://player.vimeo.com/video/76979871"></iframe></p>',
+     "[Vimeo video](<https://vimeo.com/76979871>)"),
+    ('<p>Text</p><iframe src="https://ads.example.net/slot"></iframe>', "Text"),
+])
+def test_article_video_embeds_link_to_the_video(tmp_path, html, expected):
+    url = "https://example.org/news/story"
+    note, source = extract({"kind": "url", "url": url}, Context(tmp_path, StubHTTP(
+        "<main>" + html + "</main>")))
+    assert source == "article"
+    assert render_blocks(note.blocks) == expected
+
+
 def test_article_media_fixture(tmp_path):
     note, source = extract({"kind": "url", "url": "https://example.org/news/story"},
                            Context(tmp_path, HTTP("article_media.html")))
