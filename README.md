@@ -85,8 +85,8 @@ GitHub repository. GitHub Actions extracts the content without a separate server
 - **iOS and desktop:** on the roadmap.
 
 > **Want to contribute?** snapvault saves cleaner notes from sites it knows, such as
-> YouTube, Reddit and Steam. If you know some Python, you can teach it another one,
-> such as arXiv or Open Library, in about 20 minutes. No Android setup is needed. Pick a
+> YouTube, Reddit and Steam. If you know some Python, you can teach it another one
+> in about 20 minutes. No Android setup is needed. Pick a
 > [good first issue](https://github.com/bilalfarukozdemir/snapvault/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)
 > and follow the [step-by-step guide](CONTRIBUTING.md).
 
@@ -237,12 +237,13 @@ The `user_agent` setting overrides the default HTTP identification header.
 
 ## Known limits
 
-- Dedicated extractors cover YouTube metadata (description, length and publication date), X posts and photos, Hacker News
-  items, Reddit post titles, GitHub repository descriptions, GitHub issues and pull
-  requests, GitLab project descriptions, Stack Overflow questions, Lobsters stories, PubMed articles, Bluesky
-  posts, Steam
-  games, Vimeo videos, Spotify links, SoundCloud tracks, Apple Podcasts shows, App Store
-  apps, Apple Music albums, npm, PyPI and crates.io packages, Codeberg repositories and Wikipedia introductions in any language. Other
+- Dedicated extractors cover YouTube metadata (description, length and publication date), X
+  posts and photos, Hacker News and Lobsters stories with comments, Reddit post titles, GitHub
+  repository descriptions, issues, pull requests, commits and files, GitLab and Codeberg
+  project descriptions, Stack Overflow questions with the accepted answer, PubMed articles,
+  Bluesky posts and photos, Steam games, Vimeo videos, Spotify links, SoundCloud tracks, Apple
+  Music albums, Apple Podcasts shows, App Store and Flathub apps, Firefox add-ons, npm, PyPI,
+  crates.io and RubyGems packages and Wikipedia introductions in any language. Other
   links, including blogs, use a generic HTML article extractor. YouTube transcripts need the
   `youtube` extra and work only from a computer: YouTube refuses most cloud addresses, such as
   those of GitHub Actions, so notes saved from the phone do not have them.
