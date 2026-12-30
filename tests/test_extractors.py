@@ -679,6 +679,28 @@ def test_article_heading_self_links(html, expected):
     assert parse_article(f"<main>{html}</main>", url=url)[1] == expected
 
 
+def article_from_meta(tmp_path, head):
+    html = f'<html><head><title>Story</title>{head}</head><body><main><p>Text.</p></main></body></html>'
+    note, source = extract({"kind": "url", "url": "https://example.org/story"},
+                           Context(tmp_path, StubHTTP(html)))
+    assert source == "article"
+    return note
+
+
+@pytest.mark.parametrize(("head", "metadata"), [
+    (('<meta name="author" content="Jane Doe">'
+      '<meta property="article:published_time" content="2026-02-03T04:05:06Z">'),
+     {"author": "Jane Doe", "published": "2026-02-03T04:05:06Z"}),
+    ('<meta name="author" content="Jane Doe &lt;jane@example.com&gt;">', {"author": "Jane Doe"}),
+    ('<meta name="author" content="https://example.org/jane">', {}),
+    ('<meta name="author" content="jane@example.com">', {}),
+    ('<meta name="author" content="   "><meta property="article:published_time" content="">', {}),
+    ('<meta property="og:title" content="Other">', {}),
+])
+def test_article_author_and_published_metadata(tmp_path, head, metadata):
+    assert article_from_meta(tmp_path, head).metadata == metadata
+
+
 @pytest.mark.parametrize(("html", "expected"), [
     ("x<sup>2</sup> is not x2", "x^2 is not x2"),
     ("10<sup>-3</sup> m", "10^(-3) m"),

@@ -690,6 +690,25 @@ def without_repeated_title(title, body):
     return title, body
 
 
+ADDRESS = re.compile(r"^(?:[^\s@]+@[^\s@]+|[a-zA-Z][a-zA-Z0-9+.-]*://\S+|mailto:\S+)$")
+NAMED_ADDRESS = re.compile(r"^(.+?)\s*<[^<>]+>$")
+
+
+def article_metadata(parser):
+    """Author and publication date from the page's meta tags, when they are usable."""
+    metadata = {}
+    author = parser.meta.get("author", "").strip()
+    named = NAMED_ADDRESS.fullmatch(author)
+    if named:
+        author = named[1].strip()
+    if author and not ADDRESS.fullmatch(author):
+        metadata["author"] = author
+    published = parser.meta.get("article:published_time", "").strip()
+    if published:
+        metadata["published"] = published
+    return metadata
+
+
 def matches(capture):
     return capture["kind"] == "url"
 
@@ -720,6 +739,7 @@ def extract(capture, ctx):
                         warnings=["parse failed: no article content"])
         if parser.title:
             title = "".join(plain(child) for child in parser.title.children).strip() or title
-        return Note(*without_repeated_title(title, body))
+        title, body = without_repeated_title(title, body)
+        return Note(title, body, article_metadata(parser))
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
         return Note(title, fallback, warnings=["parse failed: invalid article"])
