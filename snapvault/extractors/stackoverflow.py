@@ -9,13 +9,36 @@ from snapvault.render import Heading, Link, Paragraph, Text
 PRIORITY = 10
 QUESTION = re.compile(r"/questions/([0-9]+)(?:/.*)?")
 ANSWERS_URL = "https://api.stackexchange.com/2.3/answers/{}"
-ANSWER_PAGE = "https://stackoverflow.com/a/{}"
+ANSWER_PAGE = "https://{}/a/{}"
+SITES = {
+    "stackoverflow.com": "stackoverflow",
+    "superuser.com": "superuser",
+    "serverfault.com": "serverfault",
+    "askubuntu.com": "askubuntu",
+}
+
+
+def site(url):
+    """Return the Stack Exchange API site name for a question host, otherwise None."""
+    host = urlsplit(url).hostname or ""
+    name = host.removeprefix("www.")
+    if name in SITES:
+        return SITES[name]
+    label, separator, domain = name.partition(".")
+    if separator and domain == "stackexchange.com" and label and label != "www":
+        return label
+    return None
+
+
+def answer_page(url, answer_id):
+    """Return the link to an answer on the same site as the question."""
+    host = (urlsplit(url).hostname or "").removeprefix("www.")
+    return ANSWER_PAGE.format(host, answer_id)
 
 
 def question_id(url):
     parts = urlsplit(url)
-    hosts = {"stackoverflow.com", "www.stackoverflow.com"}
-    match = QUESTION.fullmatch(parts.path) if parts.hostname in hosts else None
+    match = QUESTION.fullmatch(parts.path) if site(url) else None
     return match[1] if match else None
 
 
@@ -30,7 +53,7 @@ def accepted_answer(data, url, ctx):
         return None
     try:
         fetched = ctx.get(ANSWERS_URL.format(answer_id),
-                          params={"site": "stackoverflow", "filter": "withbody"})
+                          params={"site": site(url), "filter": "withbody"})
         text = fetched.json()["items"][0]["body"]
         if not isinstance(text, str):
             raise TypeError("unexpected answer body")
@@ -47,7 +70,7 @@ def extract(capture, ctx):
     fallback = Note(fallback_title(url), [Paragraph([Link("Open question", url)])])
     try:
         fetched = ctx.get(f"https://api.stackexchange.com/2.3/questions/{question_id(url)}",
-                          params={"site": "stackoverflow", "filter": "withbody"})
+                          params={"site": site(url), "filter": "withbody"})
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         fallback.warnings.append(fetch_warning(exc))
         return fallback
@@ -67,7 +90,7 @@ def extract(capture, ctx):
         answer = accepted_answer(question, url, ctx)
         if answer:
             answer_id, answer_blocks = answer
-            body.append(Heading(2, [Link("Accepted answer", ANSWER_PAGE.format(answer_id))]))
+            body.append(Heading(2, [Link("Accepted answer", answer_page(url, answer_id))]))
             body.extend(answer_blocks)
         return Note(title, body, {"tags": tags} if tags else {})
     except (OSError, ValueError, LookupError, TypeError, AttributeError, RecursionError):

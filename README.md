@@ -234,8 +234,9 @@ The `user_agent` setting overrides the default HTTP identification header.
 
 - Dedicated extractors cover YouTube metadata, X posts and photos, Hacker News
   items, Reddit post titles, GitHub repository descriptions, GitHub issues and pull
-  requests, GitLab project descriptions, Stack Overflow questions, PubMed articles, Bluesky
-  posts, Steam
+  requests, GitLab project descriptions, Stack Overflow questions and other Stack Exchange
+  sites (Super User, Server Fault, Ask Ubuntu and *.stackexchange.com), PubMed articles,
+  Bluesky posts, Steam
   games, Vimeo videos, Spotify links, SoundCloud tracks, Apple Podcasts shows, App Store
   apps, npm, PyPI and crates.io packages, Codeberg repositories and Wikipedia introductions in any language. Other
   links, including blogs, use a generic HTML article extractor. YouTube transcripts need the
