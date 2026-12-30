@@ -1,0 +1,8 @@
+{
+  "metadata": {
+    "title": "Sample Story",
+    "creator": ["Example Author", "Second Author"],
+    "date": "1925",
+    "description": "<p>A short <b>description</b> with a <a href=\"https://example.org/story\">link</a>.</p>"
+  }
+}
