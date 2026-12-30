@@ -679,6 +679,31 @@ def test_article_heading_self_links(html, expected):
     assert parse_article(f"<main>{html}</main>", url=url)[1] == expected
 
 
+@pytest.mark.parametrize("head_end", ["", "</head>"])
+def test_article_with_omitted_head_end_tag(tmp_path, head_end):
+    html = ("<!doctype html><html lang=\"en\"><head><title>Sample story</title>"
+            f"{head_end}<body><main><p>Readable article paragraph.</p></main></body></html>")
+    note, source = extract({"kind": "url", "url": "https://example.org/story"},
+                           Context(tmp_path, StubHTTP(html)))
+    assert source == "article"
+    assert note.title == "Sample story"
+    assert note.warnings == []
+    assert render_blocks(note.blocks) == "Readable article paragraph."
+
+
+def test_article_template_text_in_head_stays_hidden(tmp_path):
+    html = ('<html><head><title>Story</title><template><p>Template text</p></template>'
+            '<body><main><p>Visible text.</p></main></body></html>')
+    note, source = extract({"kind": "url", "url": "https://example.org/story"},
+                           Context(tmp_path, StubHTTP(html)))
+    assert source == "article"
+    assert note.title == "Story"
+    assert note.warnings == []
+    body = render_blocks(note.blocks)
+    assert "Visible text." in body
+    assert "Template text" not in body
+
+
 @pytest.mark.parametrize(("html", "expected"), [
     ("x<sup>2</sup> is not x2", "x^2 is not x2"),
     ("10<sup>-3</sup> m", "10^(-3) m"),

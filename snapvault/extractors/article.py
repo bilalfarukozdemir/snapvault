@@ -28,6 +28,8 @@ from snapvault.render import (
 PRIORITY = 100
 HIDDEN = {"script", "style", "nav", "footer", "header", "aside", "noscript", "head",
           "iframe", "object", "template", "form", "svg", "title"}
+HEAD_TAGS = {"title", "meta", "link", "base", "basefont", "bgsound", "style", "script",
+             "noscript", "template"}
 CONTROLS = {"select", "textarea", "datalist"}
 NOISE = {"navbox", "infobox", "ambox", "metadata", "mw-editsection", "reflist",
          "hatnote", "noprint", "sidebar", "toc"}
@@ -106,6 +108,9 @@ class ArticleParser(HTMLParser):
             self.svg_depth += 1
         if self.svg_depth:
             return
+        # HTML allows omitting </head>; body content closes an open head element.
+        if self.stack[-1].tag == "head" and tag not in HEAD_TAGS and tag != "head":
+            self.handle_endtag("head")
         if tag == "meta":
             values = dict(attrs)
             name = (values.get("property") or values.get("name") or "").strip().lower()
