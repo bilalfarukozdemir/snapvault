@@ -61,19 +61,27 @@ def extract(capture, ctx):
         name = line(data.get("name"))
         summary = line(data.get("summary"))
         developer = line(data.get("developer_name")) or line(data.get("developer"))
-        license_text = line(data.get("license"))
-        if not name or not summary or not developer or not license_text:
+        license_text = line(data.get("project_license")) or line(data.get("license"))
+        if not name or not summary:
             raise ValueError("Missing app metadata")
         home = home_page(data)
 
-        body = [
-            Paragraph([Text(summary)]),
-            Paragraph([Text(f"Developer: {developer}\nLicense: {license_text}")]),
-        ]
+        details = []
+        if developer:
+            details.append(f"Developer: {developer}")
+        if license_text:
+            details.append(f"License: {license_text}")
+        body = [Paragraph([Text(summary)])]
+        if details:
+            body.append(Paragraph([Text("\n".join(details))]))
         if home:
             body.append(Paragraph([Link("Home page", home)]))
         body.append(Paragraph([Link("Open on Flathub", url)]))
-        metadata = {"developer": developer, "license": license_text}
+        metadata = {}
+        if developer:
+            metadata["developer"] = developer
+        if license_text:
+            metadata["license"] = license_text
         if home:
             metadata["homepage"] = home
         return Note(name, body, metadata)

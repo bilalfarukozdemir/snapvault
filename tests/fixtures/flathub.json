@@ -1,10 +1,11 @@
 {
+  "type": "desktop",
   "id": "org.mozilla.firefox",
-  "name": "Sample App",
-  "summary": "A sample app for organizing notes & tasks.",
-  "developer_name": "Example Developer",
-  "license": "MPL-2.0",
+  "name": "Firefox",
+  "summary": "Fast, Private & Safe Web Browser",
+  "developer_name": "Mozilla",
   "urls": {
-    "homepage": "https://example.org/sample-app"
-  }
+    "homepage": "https://www.mozilla.org/firefox/"
+  },
+  "project_license": "MPL-2.0"
 }

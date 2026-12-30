@@ -55,16 +55,16 @@ def run(tmp_path, result, url=URL):
 ])
 def test_app(tmp_path, url):
     note, body = run(tmp_path, FIXTURE.read_text(), url)
-    assert note.title == "Sample App"
+    assert note.title == "Firefox"
     assert note.metadata == {
-        "developer": "Example Developer",
+        "developer": "Mozilla",
         "license": "MPL-2.0",
-        "homepage": "https://example.org/sample-app",
+        "homepage": "https://www.mozilla.org/firefox/",
     }
-    assert "A sample app for organizing notes &amp; tasks." in body
-    assert "Developer: Example Developer" in body
+    assert "Fast, Private &amp; Safe Web Browser" in body
+    assert "Developer: Mozilla" in body
     assert "License: MPL-2.0" in body
-    assert "[Home page](<https://example.org/sample-app>)" in body
+    assert "[Home page](<https://www.mozilla.org/firefox/>)" in body
     assert f"[Open on Flathub](<{url}>)" in body
     assert note.warnings == []
 
@@ -102,8 +102,6 @@ def test_fallback(tmp_path, result, warning):
     ("name", ""),
     ("name", 42),
     ("summary", None),
-    ("developer_name", []),
-    ("license", "   "),
 ])
 def test_invalid_app_metadata(tmp_path, key, value):
     payload = json.loads(FIXTURE.read_text())
@@ -112,6 +110,19 @@ def test_invalid_app_metadata(tmp_path, key, value):
     assert note.title == fallback_title(URL)
     assert body == f"[Open on Flathub](<{URL}>)"
     assert note.warnings == ["parse failed: invalid app metadata"]
+
+
+@pytest.mark.parametrize("key", ["project_license", "developer_name"])
+def test_missing_optional_fields_keep_the_note(tmp_path, key):
+    payload = json.loads(FIXTURE.read_text())
+    del payload[key]
+    note, body = run(tmp_path, json.dumps(payload))
+    assert note.title == "Firefox"
+    assert note.warnings == []
+    assert body.startswith("Fast, Private &amp; Safe Web Browser")
+    assert ("License:" in body) == (key != "project_license")
+    assert ("Developer:" in body) == (key != "developer_name")
+    assert note.metadata.get(key.replace("project_license", "license").replace("developer_name", "developer")) is None
 
 
 def test_alternative_home_page_fields(tmp_path):
