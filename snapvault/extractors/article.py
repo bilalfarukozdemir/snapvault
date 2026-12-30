@@ -448,34 +448,39 @@ def as_code(inlines):
     return result
 
 
-def _media_edge(item, reverse=False):
-    """Whether the first/last visible inline is a media link; None for empty content."""
+def _link_edge(item, reverse=False):
+    """Return the link or image that the item starts or ends with, False for other content and
+    None for empty content."""
     if isinstance(item, (Emphasis, Strong, Strikethrough)):
         children = reversed(item.inlines) if reverse else item.inlines
         for child in children:
-            edge = _media_edge(child, reverse)
+            edge = _link_edge(child, reverse)
             if edge is not None:
                 return edge
         return None
     if isinstance(item, Text) and not item.text:
         return None
-    return isinstance(item, _MediaLink)
+    if isinstance(item, Link):
+        # The renderer moves whitespace at the edge of a link's text outside it.
+        return False if item.text[-1 if reverse else 0:][:1].isspace() else item
+    return item if isinstance(item, Image) else False
 
 
 def space_media_links(inlines):
-    """Separate only touching media links, retaining existing text and formatting."""
+    """Separate media links from the links and images they touch, retaining other content."""
     result = []
-    previous_media = False
+    previous = None
     for item in inlines:
         if isinstance(item, (Emphasis, Strong, Strikethrough)):
             item = type(item)(space_media_links(item.inlines))
-        first = _media_edge(item)
-        if previous_media and first:
+        first = _link_edge(item)
+        if previous and first and (
+                isinstance(previous, _MediaLink) or isinstance(first, _MediaLink)):
             result.append(Text(" "))
         result.append(item)
-        last = _media_edge(item, reverse=True)
+        last = _link_edge(item, reverse=True)
         if last is not None:
-            previous_media = last
+            previous = last
     return result
 
 
