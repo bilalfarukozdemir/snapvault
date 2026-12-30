@@ -7,7 +7,7 @@ import yaml
 from snapvault.capture import client_info, create_capture
 from snapvault.processor import describe, log_text, process
 from snapvault.publish import publish
-from snapvault.save import save
+from snapvault.save import save, save_json
 from snapvault.update import update
 
 
@@ -47,10 +47,12 @@ def main():
     saving = commands.add_parser("save", help="save a link as a Markdown note in a folder")
     saving.add_argument("urls", metavar="URL", nargs="+",
                         help="'snapvault URL' is short for 'snapvault save URL'")
-    saving.add_argument("--to", metavar="FOLDER", type=Path, default=Path("."),
+    saving.add_argument("--to", metavar="FOLDER", type=Path,
                         help="folder for the notes; the current folder by default")
     saving.add_argument("--print", dest="to_stdout", action="store_true",
                         help="print the notes instead of writing files")
+    saving.add_argument("--json", dest="as_json", action="store_true",
+                        help="print one JSON object for each note instead of writing files")
     saving.add_argument("--title", metavar="TITLE",
                         help="use this title for the note and its file name (one link only)")
     serving = commands.add_parser("mcp", help="let AI agents read and save links")
@@ -78,13 +80,20 @@ def main():
         arguments.insert(0, "save")
     args = parser.parse_args(arguments)
     if args.command == "save":
+        if args.as_json and (args.to is not None or args.to_stdout):
+            print("Could not save: --json cannot be used with --to or --print", file=sys.stderr)
+            return 1
         if args.title is not None and len(args.urls) > 1:
             print("Could not save: --title can only be used with one link", file=sys.stderr)
             return 1
+        folder = args.to if args.to is not None else Path(".")
         failed = False
         for url in args.urls:
             try:
-                save(url, args.to, args.to_stdout, title=args.title)
+                if args.as_json:
+                    save_json(url, title=args.title)
+                else:
+                    save(url, folder, args.to_stdout, title=args.title)
             except (OSError, ValueError) as exc:
                 link = "the link" if len(args.urls) == 1 else log_text(url)
                 print(f"Could not save {link}: {log_text(exc)}", file=sys.stderr)

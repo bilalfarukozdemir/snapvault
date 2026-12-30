@@ -1,3 +1,4 @@
+import json
 import sys
 from datetime import UTC, datetime
 
@@ -155,3 +156,55 @@ def test_title_with_several_links_is_an_error_before_any_fetch(monkeypatch, caps
 def test_empty_title_is_refused():
     with pytest.raises(ValueError, match="--title must not be empty"):
         make_note(URL, NOW, HTTP(), title="   ")
+
+
+def test_json_prints_one_object_per_link_without_writing(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("snapvault.save.Context", lambda folder, http: Context(folder, HTTP()))
+    monkeypatch.setattr(sys, "argv", ["snapvault", URL, URL + "b", "--json"])
+    assert cli.main() == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 2
+    records = [json.loads(line) for line in lines]
+    assert [record["url"] for record in records] == [URL, URL + "b"]
+    assert all(list(record) == ["url", "title", "source_type", "metadata", "warnings",
+                                "markdown"] for record in records)
+    assert records[0]["title"] == "Café İstanbul"
+    assert records[0]["source_type"] == "article"
+    assert records[0]["metadata"] == {} and records[0]["warnings"] == []
+    assert records[0]["markdown"].startswith("---\ntitle: Café İstanbul\n")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_json_reports_a_bad_link_and_continues(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("snapvault.save.Context", lambda folder, http: Context(folder, HTTP()))
+    monkeypatch.setattr(sys, "argv", ["snapvault", URL, "ftp://example.com", URL + "b", "--json"])
+    assert cli.main() == 1
+    captured = capsys.readouterr()
+    assert len(captured.out.splitlines()) == 2
+    assert captured.err == (
+        "Could not save ftp://example.com: Expected an http:// or https:// link\n")
+
+
+@pytest.mark.parametrize("extra", [("--print",), ("--to", "notes")])
+def test_json_cannot_be_combined_with_print_or_to(tmp_path, monkeypatch, capsys, extra):
+    monkeypatch.chdir(tmp_path)
+    calls = []
+    monkeypatch.setattr(cli, "save_json", lambda *args, **kwargs: calls.append(args) or 0)
+    monkeypatch.setattr(sys, "argv", ["snapvault", URL, "--json", *extra])
+    assert cli.main() == 1
+    assert calls == []
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "Could not save: --json cannot be used with --to or --print\n"
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_json_uses_the_given_title(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("snapvault.save.Context", lambda folder, http: Context(folder, HTTP()))
+    monkeypatch.setattr(sys, "argv", ["snapvault", URL, "--json", "--title", "  My  title "])
+    assert cli.main() == 0
+    record = json.loads(capsys.readouterr().out)
+    assert record["title"] == "My title" and "# My title" in record["markdown"]

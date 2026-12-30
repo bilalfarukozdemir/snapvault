@@ -1,5 +1,6 @@
 """Save one link as a Markdown note, without a repository, a phone or a GitHub token."""
 
+import json
 import secrets
 import sys
 import tempfile
@@ -11,6 +12,7 @@ from snapvault.capture import client_info
 from snapvault.extractors import extract
 from snapvault.models import Context
 from snapvault.processor import URL_PATTERN, log_text, make_slug, render
+from snapvault.render import clean_text, one_line
 
 TEMPLATE = """---
 title: {{title_yaml}}
@@ -27,11 +29,8 @@ warnings: {{warnings_yaml}}
 """
 
 
-def make_note(url, now=None, http=None, title=None):
-    """Fetch url and return (file name stem, Markdown, warnings).
-
-    A given title replaces the page title in the note and its file name.
-    """
+def _build_note(url, now=None, http=None, title=None):
+    """Fetch url and return the file name stem, Markdown, warnings and note values."""
     if title is not None:
         title = " ".join(title.split())
         if not title:
@@ -55,7 +54,30 @@ def make_note(url, now=None, http=None, title=None):
         note.title = title
     markdown = render(TEMPLATE, capture, note, source, [])
     slug = make_slug(note.title) or capture["id"]
-    return f"{capture['created_at'][:10]}-{slug}", markdown, note.warnings
+    values = {
+        "url": capture["url"],
+        "title": one_line(clean_text(note.title)[:300]),
+        "source_type": source,
+        "metadata": note.metadata,
+        "warnings": list(note.warnings),
+        "markdown": markdown,
+    }
+    return f"{capture['created_at'][:10]}-{slug}", markdown, note.warnings, values
+
+
+def make_note(url, now=None, http=None, title=None):
+    """Fetch url and return (file name stem, Markdown, warnings).
+
+    A given title replaces the page title in the note and its file name.
+    """
+    stem, markdown, warnings, _ = _build_note(url, now, http, title)
+    return stem, markdown, warnings
+
+
+def make_record(url, now=None, http=None, title=None):
+    """Fetch url and return the note as a dictionary, without writing a file."""
+    _, _, _, values = _build_note(url, now, http, title)
+    return values
 
 
 def write_new(folder, stem, content):
@@ -77,6 +99,12 @@ def write_new(folder, stem, content):
         return path
 
 
+def _use_utf8_stdout():
+    # Redirected output on Windows uses a legacy code page that cannot hold every note.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+
+
 def save(url, folder=Path("."), to_stdout=False, now=None, http=None, title=None):
     folder = Path(folder).expanduser()
     if not to_stdout and not folder.is_dir():
@@ -84,9 +112,15 @@ def save(url, folder=Path("."), to_stdout=False, now=None, http=None, title=None
     stem, markdown, warnings = make_note(url, now, http, title)
     for warning in warnings:
         print(f"Warning: {log_text(warning)}", file=sys.stderr)
-    # Redirected output on Windows uses a legacy code page that cannot hold every note.
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
+    _use_utf8_stdout()
     print(markdown if to_stdout else write_new(folder, stem, markdown),
           end="" if to_stdout else "\n")
+    return 0
+
+
+def save_json(url, now=None, http=None, title=None):
+    """Print the note as one JSON object on one line, without writing a file."""
+    values = make_record(url, now, http, title)
+    _use_utf8_stdout()
+    print(json.dumps(values, ensure_ascii=False, default=str))
     return 0
