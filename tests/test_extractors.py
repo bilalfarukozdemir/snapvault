@@ -212,6 +212,20 @@ def test_article_media_without_source_falls_back(tmp_path, html):
     ('<p><iframe src="https://player.vimeo.com/video/76979871"></iframe></p>',
      "[Vimeo video](<https://vimeo.com/76979871>)"),
     ('<p>Text</p><iframe src="https://ads.example.net/slot"></iframe>', "Text"),
+    ('<iframe src="//www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=30"></iframe>',
+     "[YouTube video](<https://www.youtube.com/watch?v=dQw4w9WgXcQ>)"),
+    ('<iframe src="http://www.youtube.com/embed/dQw4w9WgXcQ"></iframe>',
+     "[YouTube video](<https://www.youtube.com/watch?v=dQw4w9WgXcQ>)"),
+    ('<iframe src="about:blank" data-src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe>',
+     "[YouTube video](<https://www.youtube.com/watch?v=dQw4w9WgXcQ>)"),
+    ('<iframe src="https://www.youtube.com/embed/videoseries?si=a&amp;list=PL-x_1&amp;b=c"></iframe>',
+     "[YouTube playlist](<https://www.youtube.com/playlist?list=PL-x_1>)"),
+    ('<p>Text</p><iframe src="https://www.youtube.com/embed/live_stream?channel=UC1"></iframe>',
+     "Text"),
+    (('<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe>'
+      '<iframe src="https://player.vimeo.com/video/76979871"></iframe>'),
+     ("[YouTube video](<https://www.youtube.com/watch?v=dQw4w9WgXcQ>) "
+      "[Vimeo video](<https://vimeo.com/76979871>)")),
 ])
 def test_article_video_embeds_link_to_the_video(tmp_path, html, expected):
     url = "https://example.org/news/story"
