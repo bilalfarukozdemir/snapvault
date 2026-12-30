@@ -14,7 +14,8 @@ This writes a note such as `2026-12-27-markdown.md` to the current folder and pr
 It needs Python 3.11 or newer; `uv tool install snapvault` works too.
 
 - Give several links to save one note for each. A link that cannot be saved does not stop the
-  others.
+  others. `snapvault save - < links.txt` reads one link per line from standard input; empty
+  lines and lines starting with `#` are skipped.
 - `--to FOLDER` saves somewhere else, for example your Obsidian vault.
 - `--print` prints the note instead, so you can pipe it into another program or an AI agent.
 - `--title "My title"` uses your title for the note and its file name instead of the page's

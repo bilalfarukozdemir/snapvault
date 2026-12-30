@@ -39,6 +39,18 @@ def serve(folder):
     return 0
 
 
+def read_links(urls):
+    """Return the links to save; a "-" reads one link per line from standard input."""
+    if "-" not in urls:
+        return urls
+    links = []
+    for line in sys.stdin:
+        line = line.strip()
+        if line and not line.startswith("#"):
+            links.append(line)
+    return links
+
+
 def main():
     parser = argparse.ArgumentParser(prog="snapvault")
     parser.add_argument("--version", action="version",
@@ -78,15 +90,16 @@ def main():
         arguments.insert(0, "save")
     args = parser.parse_args(arguments)
     if args.command == "save":
-        if args.title is not None and len(args.urls) > 1:
+        urls = read_links(args.urls)
+        if args.title is not None and len(urls) > 1:
             print("Could not save: --title can only be used with one link", file=sys.stderr)
             return 1
         failed = False
-        for url in args.urls:
+        for url in urls:
             try:
                 save(url, args.to, args.to_stdout, title=args.title)
             except (OSError, ValueError) as exc:
-                link = "the link" if len(args.urls) == 1 else log_text(url)
+                link = "the link" if len(urls) == 1 else log_text(url)
                 print(f"Could not save {link}: {log_text(exc)}", file=sys.stderr)
                 failed = True
         return int(failed)

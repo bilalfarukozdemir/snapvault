@@ -1,3 +1,4 @@
+import io
 import sys
 from datetime import UTC, datetime
 
@@ -155,3 +156,42 @@ def test_title_with_several_links_is_an_error_before_any_fetch(monkeypatch, caps
 def test_empty_title_is_refused():
     with pytest.raises(ValueError, match="--title must not be empty"):
         make_note(URL, NOW, HTTP(), title="   ")
+
+
+def test_links_are_read_from_standard_input(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr("snapvault.save.Context", lambda folder, http: Context(folder, HTTP()))
+    monkeypatch.setattr(sys, "stdin", io.StringIO(f"{URL}\n\n# a comment\n{URL}b\n"))
+    monkeypatch.setattr(sys, "argv", ["snapvault", "save", "-", "--to", str(tmp_path)])
+    assert cli.main() == 0
+    captured = capsys.readouterr()
+    assert len(captured.out.splitlines()) == 2 and captured.err == ""
+    assert len(list(tmp_path.glob("*.md"))) == 2
+
+
+def test_stdin_bad_link_does_not_stop_the_others_and_returns_1(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr("snapvault.save.Context", lambda folder, http: Context(folder, HTTP()))
+    monkeypatch.setattr(sys, "stdin", io.StringIO(f"ftp://example.com\n{URL}\n"))
+    monkeypatch.setattr(sys, "argv", ["snapvault", "save", "-", "--to", str(tmp_path)])
+    assert cli.main() == 1
+    captured = capsys.readouterr()
+    assert len(list(tmp_path.glob("*.md"))) == 1
+    assert captured.err == "Could not save ftp://example.com: Expected an http:// or https:// link\n"
+
+
+def test_stdin_with_only_comments_saves_nothing(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "stdin", io.StringIO("\n  # one\n#two\n\n"))
+    monkeypatch.setattr(sys, "argv", ["snapvault", "save", "-", "--to", str(tmp_path)])
+    assert cli.main() == 0
+    captured = capsys.readouterr()
+    assert captured.out == "" and captured.err == ""
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_stdin_title_with_several_links_is_an_error_before_any_fetch(tmp_path, monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(cli, "save", lambda *args, **kwargs: calls.append(args) or 0)
+    monkeypatch.setattr(sys, "stdin", io.StringIO(f"{URL}\n{URL}b\n"))
+    monkeypatch.setattr(sys, "argv", ["snapvault", "save", "-", "--title", "Mine"])
+    assert cli.main() == 1
+    assert calls == []
+    assert capsys.readouterr().err == "Could not save: --title can only be used with one link\n"
