@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title type="html">ArXiv Query: id_list=1706.03762</title>
+  <entry>
+    <id>http://arxiv.org/abs/1706.03762v7</id>
+    <title>Sample
+      Paper Title</title>
+    <summary>  This is a sample
+abstract with two lines.  </summary>
+    <author><name>Example Author</name></author>
+    <author><name>Second Author</name></author>
+  </entry>
+</feed>
