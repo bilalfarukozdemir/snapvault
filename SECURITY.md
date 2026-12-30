@@ -20,6 +20,11 @@ clients may create invalid captures, and processing may be interrupted.
 
 ### Controls
 
+- The optional MCP server talks to a local client over standard input and output and opens no
+  port. It uses the same fetch rules as the rest of snapvault. Notes are written only to the
+  folder given when it starts, under a generated name, and existing files are never changed.
+  Page text can still try to mislead the agent that reads it (prompt injection), so review what
+  the agent does with other tools.
 - HTTP(S) fetches check every redirect and all resolved addresses against
   public-address rules, including embedded IPv4 addresses. Requests connect
   to a checked numeric address with the original Host and TLS server name.

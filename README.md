@@ -26,6 +26,35 @@ YouTube, Reddit, X, Bluesky, Hacker News, Stack Overflow, GitHub, Wikipedia, npm
 [other sites](#known-limits) have their own extractors. Other pages use a
 generic article extractor.
 
+## Use it from an AI agent (MCP)
+
+snapvault can run as a local [MCP](https://modelcontextprotocol.io) server, so Claude, Cursor and
+other agents can read a link as clean Markdown or save it in your notes folder.
+
+```sh
+pipx install 'snapvault[mcp]'
+claude mcp add snapvault -- snapvault mcp --to ~/notes
+```
+
+For other apps, add this to their MCP settings, with the full path of your folder:
+
+```json
+{
+  "mcpServers": {
+    "snapvault": {
+      "command": "snapvault",
+      "args": ["mcp", "--to", "/home/me/notes"]
+    }
+  }
+}
+```
+
+- `read_link` returns the note and writes nothing. Long notes come in parts.
+- `save_link` writes a new note in the folder you chose and returns its path. The agent cannot
+  choose another folder or change existing notes. Without `--to` there is no `save_link`.
+- The text of a page is untrusted and may contain instructions aimed at the agent. The server
+  tells the agent to ignore them, but that is not a guarantee.
+
 ## Save from your phone
 
 The same project can save links, text and files you share on your phone as notes in your own

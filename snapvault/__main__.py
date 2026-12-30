@@ -20,6 +20,25 @@ def report_errors(command, *args):
         return 1
 
 
+def serve(folder):
+    """Run the MCP server. Its package is optional, so it is imported only here."""
+    try:
+        from snapvault.mcp_server import create_server
+    except ModuleNotFoundError as exc:
+        if (exc.name or "").partition(".")[0] != "mcp":
+            raise
+        print("Could not start: the MCP server needs an extra package. Install it with "
+              "pipx install 'snapvault[mcp]'", file=sys.stderr)
+        return 1
+    try:
+        server = create_server(folder)
+    except (OSError, ValueError) as exc:
+        print(f"Could not start: {log_text(exc)}", file=sys.stderr)
+        return 1
+    server.run()
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(prog="snapvault")
     parser.add_argument("--version", action="version",
@@ -34,6 +53,9 @@ def main():
                         help="print the notes instead of writing files")
     saving.add_argument("--title", metavar="TITLE",
                         help="use this title for the note and its file name (one link only)")
+    serving = commands.add_parser("mcp", help="let AI agents read and save links")
+    serving.add_argument("--to", metavar="FOLDER", type=Path,
+                         help="folder where agents may save notes; without it they only read")
     command = commands.add_parser("process")
     command.add_argument("--repo-root", type=Path, default=Path("."))
     command.add_argument("--dry-run", action="store_true")
@@ -68,6 +90,8 @@ def main():
                 print(f"Could not save {link}: {log_text(exc)}", file=sys.stderr)
                 failed = True
         return int(failed)
+    if args.command == "mcp":
+        return serve(args.to)
     if args.command == "publish":
         return report_errors(publish, args.branch)
     if args.command == "update":
