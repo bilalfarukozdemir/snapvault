@@ -146,7 +146,7 @@ def test_first_part_of_a_long_note_lists_headings_with_start_values(monkeypatch)
     markdown = ("---\ntitle: Long\n---\n\n# Intro\nIntro text.\n\n## First section\n"
                 + "body " * 40 + "\n\n## Second section\nmore text at the end\n### Deep part\nend\n")
     monkeypatch.setattr(mcp_server, "PART_LENGTH", 120)
-    monkeypatch.setattr(mcp_server, "fetch", lambda url, title=None, http=None: ("stem", markdown, []))
+    monkeypatch.setattr(mcp_server, "fetch", lambda url, title=None, http=None, readme=False: ("stem", markdown, []))
     _, [(error, first)] = use(mcp_server.create_server(), ("read_link", {"url": URL}))
     assert not error
     assert first.rstrip().splitlines()[-1] == f"- start={markdown.index('### Deep part')}: Deep part"
@@ -159,7 +159,7 @@ def test_first_part_of_a_long_note_lists_headings_with_start_values(monkeypatch)
 
 def test_short_note_does_not_list_headings(monkeypatch):
     markdown = "# Tiny\n\n## Part\nsmall note\n"
-    monkeypatch.setattr(mcp_server, "fetch", lambda url, title=None, http=None: ("stem", markdown, []))
+    monkeypatch.setattr(mcp_server, "fetch", lambda url, title=None, http=None, readme=False: ("stem", markdown, []))
     _, [(error, text)] = use(mcp_server.create_server(), ("read_link", {"url": URL}))
     assert not error and text == markdown and "Headings in this note" not in text
 
@@ -168,7 +168,7 @@ def test_headings_inside_code_blocks_are_not_listed(monkeypatch):
     markdown = ("---\ntitle: Code\n---\n# Top\n\n```\n# not a heading\n```\n\n"
                 "````md\n```\n# still code\n```\n````\n\n## Real heading\n" + "text " * 60)
     monkeypatch.setattr(mcp_server, "PART_LENGTH", 100)
-    monkeypatch.setattr(mcp_server, "fetch", lambda url, title=None, http=None: ("stem", markdown, []))
+    monkeypatch.setattr(mcp_server, "fetch", lambda url, title=None, http=None, readme=False: ("stem", markdown, []))
     _, [(_, first)] = use(mcp_server.create_server(), ("read_link", {"url": URL}))
     listed = [line for line in first.splitlines() if line.startswith("- start=")]
     assert listed == ["- start=20: Top", f"- start={markdown.index('## Real heading')}: Real heading"]
@@ -179,7 +179,7 @@ def test_heading_list_is_capped_and_drops_the_deepest_levels_first(monkeypatch):
     lines += [f"#### Deep {number}\n" + "text\n" for number in range(60)]
     markdown = "".join(lines)
     monkeypatch.setattr(mcp_server, "PART_LENGTH", 200)
-    monkeypatch.setattr(mcp_server, "fetch", lambda url, title=None, http=None: ("stem", markdown, []))
+    monkeypatch.setattr(mcp_server, "fetch", lambda url, title=None, http=None, readme=False: ("stem", markdown, []))
     _, [(_, first)] = use(mcp_server.create_server(), ("read_link", {"url": URL}))
     listed = [line for line in first.splitlines() if line.startswith("- start=")]
     assert len(listed) == mcp_server.HEADING_LIMIT

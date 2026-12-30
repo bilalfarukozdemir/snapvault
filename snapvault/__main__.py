@@ -55,6 +55,8 @@ def main():
                         help="print one JSON object for each note instead of writing files")
     saving.add_argument("--title", metavar="TITLE",
                         help="use this title for the note and its file name (one link only)")
+    saving.add_argument("--readme", action="store_true",
+                        help="add the GitHub repository README after the description")
     serving = commands.add_parser("mcp", help="let AI agents read and save links")
     serving.add_argument("--to", metavar="FOLDER", type=Path,
                          help="folder where agents may save notes; without it they only read")
@@ -91,9 +93,9 @@ def main():
         for url in args.urls:
             try:
                 if args.as_json:
-                    save_json(url, title=args.title)
+                    save_json(url, title=args.title, readme=args.readme)
                 else:
-                    save(url, folder, args.to_stdout, title=args.title)
+                    save(url, folder, args.to_stdout, title=args.title, readme=args.readme)
             except (OSError, ValueError) as exc:
                 link = "the link" if len(args.urls) == 1 else log_text(url)
                 print(f"Could not save {link}: {log_text(exc)}", file=sys.stderr)

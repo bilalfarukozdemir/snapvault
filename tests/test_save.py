@@ -98,7 +98,7 @@ def test_title_without_ascii_letters_still_gets_a_name():
 ])
 def test_command_accepts_a_bare_link(monkeypatch, args):
     calls = []
-    monkeypatch.setattr(cli, "save", lambda url, to, out, title=None: calls.append((url, str(to), out)) or 0)
+    monkeypatch.setattr(cli, "save", lambda url, to, out, title=None, readme=False: calls.append((url, str(to), out)) or 0)
     monkeypatch.setattr(sys, "argv", ["snapvault", *args])
     assert cli.main() == 0
     assert calls == [(URL, "notes", False)]

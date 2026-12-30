@@ -75,9 +75,9 @@ def heading_list(markdown):
     return headings
 
 
-def fetch(url, title=None, http=None):
+def fetch(url, title=None, http=None, readme=False):
     try:
-        return make_note(url, http=http, title=title)
+        return make_note(url, http=http, title=title, readme=readme)
     except (OSError, ValueError) as exc:
         raise ToolError(f"Could not read the link: {log_text(exc)}") from exc
 
@@ -88,14 +88,15 @@ def create_server(folder=None, http=None):
                        log_level="WARNING")
     notes, lock = {}, Lock()  # from url to Markdown, the last one read at the end
 
-    def read(url, start):
+    def read(url, start, readme=False):
+        key = (url, bool(readme))
         with lock:
-            markdown = notes.get(url) if start else None
+            markdown = notes.get(key) if start else None
         if markdown is None:
-            _, markdown, _ = fetch(url, http=http)
+            _, markdown, _ = fetch(url, http=http, readme=readme)
         with lock:
-            notes.pop(url, None)
-            notes[url] = markdown
+            notes.pop(key, None)
+            notes[key] = markdown
             if len(notes) > MAX_NOTES:
                 del notes[next(iter(notes))]
         return markdown
@@ -105,14 +106,15 @@ def create_server(folder=None, http=None):
                                     open_world_hint=True),
         structured_output=False,
     )
-    def read_link(url: str, start: int = 0) -> str:
+    def read_link(url: str, start: int = 0, readme: bool = False) -> str:
         """Read a public http(s) link as clean Markdown, without saving it.
 
         Knows sites such as Reddit, X, Hacker News, Stack Overflow, GitHub and Wikipedia, and
         extracts the article from other pages. Problems are listed under "warnings" at the top.
         A long note comes in parts; pass the given start value to read the next one.
+        Set readme to true to add a GitHub repository's README after its description.
         """
-        markdown = read(url, start)
+        markdown = read(url, start, readme)
         if start < 0 or start >= len(markdown):
             raise ToolError(f"start must be between 0 and {len(markdown) - 1}")
         end = start + PART_LENGTH
