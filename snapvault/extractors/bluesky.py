@@ -2,7 +2,7 @@ import re
 from urllib.parse import unquote, urlsplit
 
 from snapvault.models import Note, fallback_title, fetch_warning
-from snapvault.render import Link, Paragraph, Text
+from snapvault.render import Image, Link, Paragraph, Text
 
 PRIORITY = 10
 # The profile is a handle such as example.org, or an ID such as did:plc:abc.
@@ -36,9 +36,23 @@ def extract(capture, ctx):
         name = post["author"].get("displayName") or handle
         if not all(isinstance(value, str) for value in (handle, name, text)) or not handle.strip():
             raise TypeError("unexpected field types")
+        embed = post.get("embed")
+        images = []
+        if isinstance(embed, dict) and isinstance(embed.get("images"), list):
+            for item in embed["images"]:
+                if not isinstance(item, dict):
+                    continue
+                source = item.get("fullsize")
+                if not isinstance(source, str) or not source.strip():
+                    continue
+                alt = item.get("alt")
+                images.append(Image(source, alt if isinstance(alt, str) and alt else "Photo"))
         # A post that is only a photo has an empty text.
-        body = Paragraph([Text(text)] if text.strip() else [Link("Open post", url)])
-        return Note(f"Post by {name.strip() or handle}", [body], {"author": handle})
+        blocks = [Paragraph([Text(text)])] if text.strip() else []
+        blocks.extend(Paragraph([image]) for image in images)
+        if not blocks:
+            blocks = [Paragraph([Link("Open post", url)])]
+        return Note(f"Post by {name.strip() or handle}", blocks, {"author": handle})
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
         fallback.warnings.append("parse failed: invalid post metadata")
         return fallback
