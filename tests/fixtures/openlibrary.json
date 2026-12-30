@@ -1,0 +1,8 @@
+{
+  "title": "Sample Work",
+  "description": {"value": "A short description of the work."},
+  "authors": [
+    {"author": {"key": "/authors/OL1A"}},
+    {"author": {"key": "/authors/OL2A"}}
+  ]
+}
