@@ -17,6 +17,9 @@ It needs Python 3.11 or newer; `uv tool install snapvault` works too.
   others.
 - `--to FOLDER` saves somewhere else, for example your Obsidian vault.
 - `--print` prints the note instead, so you can pipe it into another program or an AI agent.
+- `--json` prints one JSON object per link, with its `url`, `title`, `source_type`,
+  `metadata`, `warnings` and `markdown`, and writes no file. It cannot be used with `--to`
+  or `--print`.
 - `--title "My title"` uses your title for the note and its file name instead of the page's
   title. It works with one link at a time.
 - Existing files are never overwritten. If a page cannot be read, the note still holds the
