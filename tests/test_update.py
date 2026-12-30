@@ -450,17 +450,19 @@ def test_command_line_error_is_one_line(tmp_path, monkeypatch, capsys):
     assert output.count("\n") == 1
 
 
-def test_ios_development_files_are_not_added():
+def test_development_files_are_not_added():
     new = ("100644", "new")
     target = {"ios/App/a.swift": new, ".github/workflows/ios.yml": new,
+              ".github/workflows/pypi.yml": new,
               "snapvault/extractors/new.py": new, "docs/new.md": new}
     plan = make_plan({}, {}, target, {}, ())
     assert plan.paths == ["docs/new.md", "snapvault/extractors/new.py"]
 
 
-def test_ios_development_files_are_updated_where_they_exist():
+def test_development_files_are_updated_where_they_exist():
     old, new = ("100644", "old"), ("100644", "new")
-    mine = {"ios/App/a.swift": old, ".github/workflows/ios.yml": old}
+    mine = {"ios/App/a.swift": old, ".github/workflows/ios.yml": old,
+            ".github/workflows/pypi.yml": old}
     plan = make_plan(mine, dict(mine), {**dict.fromkeys(mine, new), "ios/App/b.swift": new}, {}, ())
     assert plan.changed == dict.fromkeys(mine, new)
     assert plan.added == {"ios/App/b.swift": new}

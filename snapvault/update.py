@@ -25,8 +25,9 @@ USER_EDITED = ("snapvault.yml", "templates")
 # The processor only works as a whole, so these are updated together or not at all.
 CORE = ("snapvault", "spec", "pyproject.toml", ".github/constraints.txt",
         ".github/workflows/process.yml")
-# Only for developing the iOS app. Not added to a repository that has none of it.
-DEVELOPMENT = ("ios", ".github/workflows/ios.yml")
+# Only for developing the iOS app and publishing the package. Not added to a repository that has
+# none of it.
+DEVELOPMENT = ("ios", ".github/workflows/ios.yml", ".github/workflows/pypi.yml")
 TIMEOUT = 300
 # Set by Git while it runs a hook or an alias. They would point these commands at other places.
 GIT_PLACES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX",
