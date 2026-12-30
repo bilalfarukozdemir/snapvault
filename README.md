@@ -22,6 +22,9 @@ It needs Python 3.11 or newer; `uv tool install snapvault` works too.
   or `--print`.
 - `--title "My title"` uses your title for the note and its file name instead of the page's
   title. It works with one link at a time.
+- `--readme` adds the README of a GitHub repository after its description, under a level 2
+  heading. The README stops at a block boundary around 10,000 characters and ends with a
+  link to the repository; a missing README keeps the note and adds a warning.
 - Existing files are never overwritten. If a page cannot be read, the note still holds the
   link and a warning is printed.
 - YouTube transcripts need an optional package: `pipx install --force 'snapvault[youtube]'`.
@@ -62,7 +65,9 @@ For other apps, add this to their MCP settings, with the full path of your folde
 ```
 
 - `read_link` returns the note and writes nothing. Long notes come in parts; the first part
-  ends with the note's headings and the `start` value to jump to each one.
+  ends with the note's headings and the `start` value to jump to each one. Its `readme`
+  parameter (false by default) adds the README of a GitHub repository after its
+  description, like `--readme` on the command line.
 - `save_link` writes a new note in the folder you chose and returns its path. The agent cannot
   choose another folder or change existing notes. Without `--to` there is no `save_link`.
 - The text of a page is untrusted and may contain instructions aimed at the agent. The server

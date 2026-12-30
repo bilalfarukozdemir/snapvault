@@ -1,11 +1,14 @@
 import re
 from urllib.parse import urlsplit
 
+from snapvault.extractors.article import ArticleParser, without_permalinks
+from snapvault.extractors.article import blocks as html_blocks
 from snapvault.models import Note, fallback_title, fetch_warning
-from snapvault.render import Link, Paragraph, Text
+from snapvault.render import Heading, Link, Paragraph, Text, render_blocks
 
 PRIORITY = 10
 REPOSITORY = re.compile(r"/([A-Za-z0-9-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?")
+README_LIMIT = 10_000
 # First path segments that belong to github.com itself, not to an account.
 RESERVED = {
     "about", "apps", "collections", "contact", "customer-stories", "enterprise", "events",
@@ -42,6 +45,31 @@ def details(data):
     return {key: value for key, value in found.items() if value or value == 0}
 
 
+def readme_blocks(html, base, repo_url):
+    """Parse rendered README HTML into blocks, capped at a block boundary."""
+    parser = ArticleParser()
+    parser.feed(html)
+    parser.close()
+    root = parser.main or parser.root
+    nodes = without_permalinks(root, base).children
+    chosen, size, truncated = [], 0, False
+    for block in html_blocks(nodes, base):
+        block_size = len(render_blocks([block])) + 2
+        if size + block_size > README_LIMIT and chosen:
+            truncated = True
+            break
+        chosen.append(block)
+        size += block_size
+    if not chosen:
+        return [], False
+    if truncated:
+        chosen.append(Paragraph([
+            Text("The README is longer than this note shows. "),
+            Link("Read the full README on GitHub", repo_url),
+        ]))
+    return chosen, True
+
+
 def matches(capture):
     return capture["kind"] == "url" and repository(capture["url"]) is not None
 
@@ -60,7 +88,24 @@ def extract(capture, ctx):
         name, description = data["full_name"], data["description"] or "No description."
         if not isinstance(name, str) or not isinstance(description, str) or not name.strip():
             raise TypeError("unexpected field types")
-        return Note(name, [Paragraph([Text(description)])], details(data))
+        note = Note(name, [Paragraph([Text(description)])], details(data))
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
         fallback.warnings.append("parse failed: invalid repository metadata")
         return fallback
+    if not getattr(ctx, "readme", False):
+        return note
+    branch = data.get("default_branch")
+    branch = branch if isinstance(branch, str) and branch.strip() else "HEAD"
+    base = f"https://github.com/{name}/blob/{branch}/"
+    try:
+        fetched = ctx.get(f"https://api.github.com/repos/{name}/readme",
+                          headers={"Accept": "application/vnd.github.html"})
+        body, found = readme_blocks(fetched.text, base, f"https://github.com/{name}")
+        if not found:
+            note.warnings.append("parse failed: no readme content")
+            return note
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError) as exc:
+        note.warnings.append(fetch_warning(exc))
+        return note
+    note.blocks = [*note.blocks, Heading(2, [Text("README")]), *body]
+    return note

@@ -29,7 +29,7 @@ warnings: {{warnings_yaml}}
 """
 
 
-def _build_note(url, now=None, http=None, title=None):
+def _build_note(url, now=None, http=None, title=None, readme=False):
     """Fetch url and return the file name stem, Markdown, warnings and note values."""
     if title is not None:
         title = " ".join(title.split())
@@ -49,7 +49,9 @@ def _build_note(url, now=None, http=None, title=None):
         "files": [],
     }
     with tempfile.TemporaryDirectory(prefix="snapvault-") as folder:
-        note, source = extract(capture, Context(Path(folder), http))
+        context = Context(Path(folder), http)
+        context.readme = readme
+        note, source = extract(capture, context)
     if title is not None:
         note.title = title
     markdown = render(TEMPLATE, capture, note, source, [])
@@ -65,18 +67,18 @@ def _build_note(url, now=None, http=None, title=None):
     return f"{capture['created_at'][:10]}-{slug}", markdown, note.warnings, values
 
 
-def make_note(url, now=None, http=None, title=None):
+def make_note(url, now=None, http=None, title=None, readme=False):
     """Fetch url and return (file name stem, Markdown, warnings).
 
     A given title replaces the page title in the note and its file name.
     """
-    stem, markdown, warnings, _ = _build_note(url, now, http, title)
+    stem, markdown, warnings, _ = _build_note(url, now, http, title, readme)
     return stem, markdown, warnings
 
 
-def make_record(url, now=None, http=None, title=None):
+def make_record(url, now=None, http=None, title=None, readme=False):
     """Fetch url and return the note as a dictionary, without writing a file."""
-    _, _, _, values = _build_note(url, now, http, title)
+    _, _, _, values = _build_note(url, now, http, title, readme)
     return values
 
 
@@ -105,11 +107,11 @@ def _use_utf8_stdout():
         sys.stdout.reconfigure(encoding="utf-8")
 
 
-def save(url, folder=Path("."), to_stdout=False, now=None, http=None, title=None):
+def save(url, folder=Path("."), to_stdout=False, now=None, http=None, title=None, readme=False):
     folder = Path(folder).expanduser()
     if not to_stdout and not folder.is_dir():
         raise ValueError(f"Folder does not exist: {folder}")
-    stem, markdown, warnings = make_note(url, now, http, title)
+    stem, markdown, warnings = make_note(url, now, http, title, readme)
     for warning in warnings:
         print(f"Warning: {log_text(warning)}", file=sys.stderr)
     _use_utf8_stdout()
@@ -118,9 +120,9 @@ def save(url, folder=Path("."), to_stdout=False, now=None, http=None, title=None
     return 0
 
 
-def save_json(url, now=None, http=None, title=None):
+def save_json(url, now=None, http=None, title=None, readme=False):
     """Print the note as one JSON object on one line, without writing a file."""
-    values = make_record(url, now, http, title)
+    values = make_record(url, now, http, title, readme)
     _use_utf8_stdout()
     print(json.dumps(values, ensure_ascii=False, default=str))
     return 0
