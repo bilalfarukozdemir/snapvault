@@ -443,6 +443,17 @@ def test_inline_code(html, expected):
     assert parse_article(f"<main>{html}</main>")[1] == expected
 
 
+@pytest.mark.parametrize("html,expected", [
+    ("<p>he said <q>hi</q></p>", 'he said "hi"'),
+    ("<p>a <q>b <em>c</em></q> d</p>", 'a "b *c*" d'),
+    ("<p>a<q></q>b<q> </q>c</p>", "ab c"),
+    ("<p><a href='/x'>see <q>hi</q></a></p>", '[see "hi"](<https://example.org/x>)'),
+    ("<h2>The <q>best</q> tool</h2>", '## The "best" tool'),
+])
+def test_quotation_marks(html, expected):
+    assert parse_article(f"<main>{html}</main>")[1] == expected
+
+
 def test_moderate_overflow_still_parses():
     _, body = parse_article(
         "<main><p>kept</p>" + "<div>" * 40 + "<h1>x</h1>" * 100 + "</div>" * 40 + "<p>after</main>"

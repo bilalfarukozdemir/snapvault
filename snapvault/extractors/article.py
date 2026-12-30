@@ -183,7 +183,8 @@ def plain(node):
         return ""
     if node.tag == "br":
         return "\n"
-    return "".join(plain(child) for child in node.children)
+    text = "".join(plain(child) for child in node.children)
+    return f'"{text}"' if node.tag == "q" and text.strip() else text
 
 
 def image_text(node):
@@ -337,6 +338,8 @@ def inline(node, url):
         text = " ".join(plain(node).split())
         if text:
             return [Text(f"^{text}" if text.isalnum() else f"^({text})")]
+    if node.tag == "q" and any(not isinstance(item, Text) or item.text.strip() for item in children):
+        return [Text('"'), *children, Text('"')]  # Browsers add these marks themselves.
     if node.tag in {"em", "i"}:
         return [Emphasis(children)]
     if node.tag in {"strong", "b"}:
