@@ -373,12 +373,15 @@ def inline(node, url):
         if not (node.attrs.get("href") or "").strip():
             # A named anchor such as <a id="notes"> is a position in the page, not a link.
             return [item for child in node.children for item in inline(child, url)]
+        href = node.attrs["href"]
         rest, media = split_linked_media(node, url)
         text = plain(rest)
         label = text if text.strip() else image_text(rest) or text
         if not media:
-            return [Link(label, urljoin(url, node.attrs["href"]))]
-        result = [Link(label.rstrip(), urljoin(url, node.attrs["href"]))] if label.strip() else []
+            if is_same_page_fragment(href, url):
+                return [item for child in node.children for item in inline(child, url)]
+            return [Link(label, urljoin(url, href))]
+        result = [Link(label.rstrip(), urljoin(url, href))] if label.strip() else []
         for link in media:
             if result:
                 result.append(Text(" "))
