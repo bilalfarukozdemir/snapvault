@@ -1,0 +1,9 @@
+{
+  "items": [
+    {
+      "answer_id": 456,
+      "body": "<p>Use <code>a &lt; b</code> like this:</p>\n<pre><code>if (a &lt; b) {}\n</code></pre>\n"
+    }
+  ],
+  "has_more": false
+}
