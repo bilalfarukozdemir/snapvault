@@ -1,0 +1,93 @@
+{
+  "short_id": "abc123",
+  "short_id_url": "https://lobste.rs/s/abc123",
+  "title": "Example library bug",
+  "url": "https://example.org/articles/example-bug",
+  "description": "",
+  "submitter_user": "alice",
+  "tags": [
+    "linux",
+    "security"
+  ],
+  "comments": [
+    {
+      "short_id": "c11111",
+      "created_at": "2026-12-29T22:44:19.746-06:00",
+      "last_edited_at": "2026-12-30T01:57:53.574-06:00",
+      "is_deleted": false,
+      "is_moderated": false,
+      "score": 46,
+      "flags": 0,
+      "parent_comment": null,
+      "comment": "<p>First top-level comment.</p>\n<p>Second paragraph.</p>\n",
+      "comment_plain": "First top-level comment.\r\n\r\nSecond paragraph.",
+      "depth": 0,
+      "commenting_user": "bob",
+      "short_id_url": "https://lobste.rs/c/c11111",
+      "url": "https://lobste.rs/s/abc123/example_library_bug#c_c11111"
+    },
+    {
+      "short_id": "c22222",
+      "created_at": "2026-12-29T19:01:58.469-06:00",
+      "last_edited_at": "2026-12-29T19:02:06.594-06:00",
+      "is_deleted": false,
+      "is_moderated": false,
+      "score": 28,
+      "flags": 0,
+      "parent_comment": null,
+      "comment": "<p>Another top-level comment.</p>\n",
+      "comment_plain": "Another top-level comment.",
+      "depth": 0,
+      "commenting_user": "carol",
+      "short_id_url": "https://lobste.rs/c/c22222",
+      "url": "https://lobste.rs/s/abc123/example_library_bug#c_c22222"
+    },
+    {
+      "short_id": "c33333",
+      "created_at": "2026-12-30T02:37:49.786-06:00",
+      "last_edited_at": "2026-12-30T02:37:49.680-06:00",
+      "is_deleted": false,
+      "is_moderated": false,
+      "score": 8,
+      "flags": 0,
+      "parent_comment": "c11111",
+      "comment": "<p>A reply that is not shown.</p>\n",
+      "comment_plain": "A reply that is not shown.",
+      "depth": 1,
+      "commenting_user": "dave",
+      "short_id_url": "https://lobste.rs/c/c33333",
+      "url": "https://lobste.rs/s/abc123/example_library_bug#c_c33333"
+    },
+    {
+      "short_id": "gone12",
+      "created_at": "2026-12-30T03:00:00.000-06:00",
+      "last_edited_at": null,
+      "is_deleted": true,
+      "is_moderated": false,
+      "score": 0,
+      "flags": 0,
+      "parent_comment": null,
+      "comment": "[deleted]",
+      "comment_plain": "[deleted]",
+      "commenting_user": null,
+      "short_id_url": null,
+      "url": null
+    },
+    {
+      "short_id": "c44444",
+      "created_at": "2026-12-30T04:00:00.000-06:00",
+      "last_edited_at": "2026-12-30T04:00:00.000-06:00",
+      "is_deleted": false,
+      "is_moderated": false,
+      "score": 3,
+      "flags": 0,
+      "parent_comment": null,
+      "comment": "<p>Last top-level comment, with a link to <a href=\"https://example.org/other\">https://example.org/other</a>.</p>\n",
+      "comment_plain": "Last top-level comment, with a link to https://example.org/other.",
+      "depth": 0,
+      "commenting_user": "erin",
+      "short_id_url": "https://lobste.rs/c/c44444",
+      "url": "https://lobste.rs/s/abc123/example_library_bug#c_c44444"
+    }
+  ]
+}
