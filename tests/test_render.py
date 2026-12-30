@@ -194,6 +194,24 @@ def test_whitespace_moves_outside_inline_markup(nodes, expected):
 
 
 @pytest.mark.parametrize("nodes,expected", [
+    ([Text("cli"), Emphasis([Text(": Group")])], "cli: *Group*"),
+    ([Text("a"), Strong([Text("(b)")]), Text("c")], "a(**b**)c"),
+    ([Strong([Text("Note:")]), Text("text")], "**Note**:text"),
+    ([Text("a"), Emphasis([Text("*b")])], r"a\**b*"),
+    ([Text("a"), Emphasis([Text(":")]), Text("b")], "a:b"),
+    ([Text("a"), Strong([Code("x")]), Text("b")], "a`x`b"),
+    ([Text("a "), Strong([Code("x")]), Text(", b")], "a **`x`**, b"),
+    ([Code("x"), Emphasis([Code("y")]), Text("b")], "`x`*`y`*b"),
+    ([Text("a"), Emphasis([Link("b", "https://example.org/")])], "a[b](<https://example.org/>)"),
+    ([Emphasis([Text("a")]), Emphasis([Text("b")])], "*ab*"),
+    ([Emphasis([Text("a")]), Strong([Text("b")])], "*a***b**"),
+    ([Strong([Text("cli"), Emphasis([Text(": Group")])])], "**cli: *Group***"),
+])
+def test_punctuation_that_would_disable_markup(nodes, expected):
+    assert render_blocks([Paragraph(nodes)]) == expected
+
+
+@pytest.mark.parametrize("nodes,expected", [
     ([Text("Run "), Code("pip install a_b*"), Text(" first.")], "Run `pip install a_b*` first."),
     ([Code("a`b")], "``a`b``"),
     ([Code("a``b`c")], "```a``b`c```"),

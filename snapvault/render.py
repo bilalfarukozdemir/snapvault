@@ -1,6 +1,7 @@
 """Render typed content as CommonMark, with no raw Markdown escape hatch."""
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from urllib.parse import quote, urlsplit
 
@@ -50,6 +51,15 @@ class Strikethrough:
 
 
 MARKERS = {Emphasis: "*", Strong: "**", Strikethrough: "~~"}
+
+
+@dataclass
+class Marked:
+    """Rendered text that gets markers once its neighbours are known."""
+    marker: str
+    text: str
+    starts_with_text: bool
+    ends_with_text: bool
 
 
 @dataclass
@@ -177,9 +187,80 @@ def code_span(text):
     return " " * text[:1].isspace() + span + " " * text[-1:].isspace()
 
 
+def is_punctuation(character):
+    return unicodedata.category(character)[0] in "PS"
+
+
+def escaped_characters(text):
+    """Split escaped text into characters, with each escape sequence in one piece."""
+    return re.findall(r"\\.|&(?:amp|lt|gt);|.", text, re.DOTALL)
+
+
+def add_markers(parts):
+    """Join rendered parts and put markers around the marked ones.
+
+    CommonMark ignores a marker between a letter and punctuation, as in name*: type*. That
+    punctuation goes outside the markers. Where it belongs to a link or code, the markers go.
+    """
+    result = []
+    for index, part in enumerate(parts):
+        if isinstance(part, str):
+            result.append(part)
+            continue
+        marker, text = part.marker, part.text
+        # Markers of the same kind that touch are read as one run.
+        before = next(filter(None, (item.rstrip(marker[0]) for item in reversed(result))), "")[-1:]
+        after = ""
+        for position in range(index + 1, len(parts)):
+            following = parts[position]
+            after = following if isinstance(following, str) else following.text
+            if not isinstance(following, str) and following.marker[0] == marker[0]:
+                after = after.lstrip(marker[0])
+            if after:
+                break
+        after = after[:1]
+        first, last = text.lstrip(marker[0])[:1], text.rstrip(marker[0])[-1:]
+        left = right = ""
+        if before and not before.isspace() and not is_punctuation(before) and is_punctuation(first):
+            if part.starts_with_text:
+                left = escaped_characters(text)[0]
+                text = text[len(left):]
+                left += text[:len(text) - len(text.lstrip())]
+                text = text.lstrip()
+            else:
+                marker = ""
+        if text and after and not after.isspace() and not is_punctuation(after) and (
+                is_punctuation(last)):
+            if part.ends_with_text:
+                right = escaped_characters(text)[-1]
+                text = text[:len(text) - len(right)]
+                right = text[len(text.rstrip()):] + right
+                text = text.rstrip()
+            else:
+                marker = ""
+        if "``" in (before + first, last + after):
+            marker = part.marker  # Two touching code spans would read as one.
+        result.append(left + (marker + text + marker if text else "") + right)
+    return "".join(result)
+
+
 def attachment_link(label, target, image=False):
     """Use a processor-generated, percent-encoded relative path."""
     return f"{'!' if image else ''}[{one_line(label)}](<{target}>)"
+
+
+def joined_markup(nodes):
+    """Join touching nodes of the same markup, because *a**b* is not read as two."""
+    result = []
+    for node in nodes:
+        if type(node) in MARKERS:
+            if result and type(result[-1]) is type(node):
+                result[-1].inlines.extend(node.inlines)
+            else:
+                result.append(type(node)(list(node.inlines)))
+        elif not isinstance(node, Text) or node.text:
+            result.append(node)
+    return result
 
 
 class Renderer:
@@ -224,7 +305,7 @@ class Renderer:
                 emit(text)
                 pending.clear()
 
-        for node in nodes:
+        for node in joined_markup(nodes):
             if self.remaining <= 0:
                 self.truncated = True
                 break
@@ -265,13 +346,19 @@ class Renderer:
                 text = inner.strip()
                 # CommonMark ignores markers next to whitespace, so keep it outside them.
                 before, after = inner.split(text, 1) if text else (inner, "")
-                emit(before + (marker + text + marker if text else "") + after)
+                emit(before)
+                if text:
+                    visible = [item for item in node.inlines
+                               if not isinstance(item, Text) or item.text.strip()]
+                    emit(Marked(marker, text, isinstance(visible[0], Text),
+                                isinstance(visible[-1], Text)))
+                emit(after)
             else:
                 raise TypeError("Invalid inline content")
         flush()
         if code:
             parts.append(code_span("".join(code)))
-        return "".join(parts)
+        return add_markers(parts)
 
     def blocks(self, nodes, depth=0):
         if depth > 32:
