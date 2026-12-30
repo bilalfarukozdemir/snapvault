@@ -102,12 +102,16 @@ class ArticleParser(HTMLParser):
         self.overflow = []
         self.overflow_counts = Counter()
         self.svg_depth = 0
+        self.head_ended_early = False  # by content that does not belong in <head>
 
     def handle_starttag(self, tag, attrs):
         # The head end tag may be omitted, even when the body start tag is omitted too.
         if (not self.svg_depth and not self.overflow and self.stack[-1].tag == "head"
                 and tag not in HEAD_CONTENT):
             self.stack.pop()
+            self.head_ended_early = True
+        if tag == "body":
+            self.head_ended_early = False
         if tag == "svg":
             self.svg_depth += 1
         if self.svg_depth:
@@ -151,7 +155,9 @@ class ArticleParser(HTMLParser):
         is_control = tag == "button" and not ancestors & (HEADINGS | {"summary"})
         node = Element(tag, dict(attrs), is_control=is_control)
         self.stack[-1].children.append(node)
-        if tag == "title" and self.title is None and "head" in ancestors and not (
+        # A stray <div> in the head ends it, but the title can still follow.
+        in_head = "head" in ancestors or self.head_ended_early
+        if tag == "title" and self.title is None and in_head and not (
             ancestors & (HIDDEN - {"head"})
         ) and not any(is_noise(parent) for parent in self.stack) and not is_noise(node):
             self.title = node
@@ -167,6 +173,8 @@ class ArticleParser(HTMLParser):
             self.handle_endtag(tag)
 
     def handle_endtag(self, tag):
+        if tag == "head":
+            self.head_ended_early = False
         if self.svg_depth:
             if tag == "svg":
                 self.svg_depth -= 1
@@ -191,6 +199,7 @@ class ArticleParser(HTMLParser):
         if not self.overflow and not self.svg_depth:
             if self.stack[-1].tag == "head" and data.strip(" \t\r\n\f"):
                 self.stack.pop()
+                self.head_ended_early = True
             self.stack[-1].children.append(data)
 
 
