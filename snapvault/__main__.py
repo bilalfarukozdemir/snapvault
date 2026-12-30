@@ -53,6 +53,8 @@ def main():
                         help="print the notes instead of writing files")
     saving.add_argument("--title", metavar="TITLE",
                         help="use this title for the note and its file name (one link only)")
+    saving.add_argument("--transcript-language", metavar="LANG",
+                        help="language of the YouTube transcript to save, such as tr")
     serving = commands.add_parser("mcp", help="let AI agents read and save links")
     serving.add_argument("--to", metavar="FOLDER", type=Path,
                          help="folder where agents may save notes; without it they only read")
@@ -84,7 +86,10 @@ def main():
         failed = False
         for url in args.urls:
             try:
-                save(url, args.to, args.to_stdout, title=args.title)
+                options = {"title": args.title}
+                if args.transcript_language is not None:
+                    options["transcript_language"] = args.transcript_language
+                save(url, args.to, args.to_stdout, **options)
             except (OSError, ValueError) as exc:
                 link = "the link" if len(args.urls) == 1 else log_text(url)
                 print(f"Could not save {link}: {log_text(exc)}", file=sys.stderr)

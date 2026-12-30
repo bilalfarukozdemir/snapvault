@@ -24,6 +24,8 @@ It needs Python 3.11 or newer; `uv tool install snapvault` works too.
 - YouTube transcripts need an optional package: `pipx install --force 'snapvault[youtube]'`.
   The note then has the transcript in the spoken language, with a link to the video for each
   minute. (`--force` also updates a snapvault that you installed without the option.)
+  `--transcript-language tr` saves a transcript in that language instead, preferring text by a
+  person over automatic text; if it is missing, the spoken language is used with a warning.
 
 YouTube, Reddit, X, Bluesky, Hacker News, Stack Overflow, GitHub, Wikipedia, npm, PyPI and
 [other sites](#known-limits) have their own extractors. Other pages use a

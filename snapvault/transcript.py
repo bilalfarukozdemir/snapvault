@@ -40,12 +40,20 @@ def original_language(video, ctx):
     return match[1] if match else None
 
 
-def choose(tracks, original=lambda: None):
+def choose(tracks, original=lambda: None, language=None):
     """Prefer the spoken language and, in that language, text by a person.
 
     YouTube generates text in the spoken language, and in every language of a dubbed video.
+    When a language is asked for, return a track in that language, or None if there is none.
     """
     tracks = list(tracks)
+    if language:
+        wanted = language.strip().lower()
+        exact = [track for track in tracks if track.language_code.lower() == wanted]
+        matching = exact or [track for track in tracks
+                             if base(track.language_code).lower() == base(wanted).lower()]
+        people = [track for track in matching if not track.is_generated]
+        return (people or matching or [None])[0]
     people = [track for track in tracks if not track.is_generated]
     generated = [track for track in tracks if track.is_generated]
     if not generated:
@@ -142,6 +150,7 @@ def fetch_transcript(url, ctx):
 
     YouTube refuses most cloud addresses, such as those of GitHub Actions, so a failure is normal.
     """
+    ctx.transcript_warning = None
     video = video_id(url)
     if video is None or not isinstance(ctx.http, requests.Session):
         return None
@@ -149,8 +158,20 @@ def fetch_transcript(url, ctx):
     def work():
         from youtube_transcript_api import YouTubeTranscriptApi
 
-        track = choose(YouTubeTranscriptApi(http_client=youtube_session(ctx)).list(video),
-                       lambda: original_language(video, ctx))
+        tracks = list(YouTubeTranscriptApi(http_client=youtube_session(ctx)).list(video))
+        requested = ctx.transcript_language
+        if requested:
+            track = choose(tracks, language=requested)
+            if track is None:
+                if not tracks:
+                    return None
+                available = ", ".join(sorted({base(item.language_code) for item in tracks}))
+                ctx.transcript_warning = (
+                    f"transcript language {requested} not available; available languages: {available}"
+                )
+                track = choose(tracks, lambda: original_language(video, ctx))
+        else:
+            track = choose(tracks, lambda: original_language(video, ctx))
         label = track.language_code + (" (automatic)" if track.is_generated else "")
         return label, paragraphs(track.fetch())
 

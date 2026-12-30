@@ -27,7 +27,7 @@ warnings: {{warnings_yaml}}
 """
 
 
-def make_note(url, now=None, http=None, title=None):
+def make_note(url, now=None, http=None, title=None, transcript_language=None):
     """Fetch url and return (file name stem, Markdown, warnings).
 
     A given title replaces the page title in the note and its file name.
@@ -50,7 +50,9 @@ def make_note(url, now=None, http=None, title=None):
         "files": [],
     }
     with tempfile.TemporaryDirectory(prefix="snapvault-") as folder:
-        note, source = extract(capture, Context(Path(folder), http))
+        context = (Context(Path(folder), http) if transcript_language is None
+                   else Context(Path(folder), http, transcript_language=transcript_language))
+        note, source = extract(capture, context)
     if title is not None:
         note.title = title
     markdown = render(TEMPLATE, capture, note, source, [])
@@ -77,11 +79,12 @@ def write_new(folder, stem, content):
         return path
 
 
-def save(url, folder=Path("."), to_stdout=False, now=None, http=None, title=None):
+def save(url, folder=Path("."), to_stdout=False, now=None, http=None, title=None,
+         transcript_language=None):
     folder = Path(folder).expanduser()
     if not to_stdout and not folder.is_dir():
         raise ValueError(f"Folder does not exist: {folder}")
-    stem, markdown, warnings = make_note(url, now, http, title)
+    stem, markdown, warnings = make_note(url, now, http, title, transcript_language)
     for warning in warnings:
         print(f"Warning: {log_text(warning)}", file=sys.stderr)
     # Redirected output on Windows uses a legacy code page that cannot hold every note.

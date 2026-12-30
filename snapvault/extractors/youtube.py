@@ -40,6 +40,8 @@ def extract(capture, ctx):
         except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
             warnings.append("parse failed: invalid video metadata")
     transcript = fetch_transcript(url, ctx)
+    if getattr(ctx, "transcript_warning", None):
+        warnings.append(ctx.transcript_warning)
     if transcript is None:
         body = f"Channel: {channel}\n\nTranscript unavailable." if channel else "Transcript unavailable."
         return Note(title, [Paragraph([Text(body)])], {"channel": channel}, warnings=warnings)
