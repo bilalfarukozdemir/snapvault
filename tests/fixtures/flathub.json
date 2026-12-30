@@ -1,0 +1,11 @@
+{
+  "type": "desktop",
+  "id": "org.mozilla.firefox",
+  "name": "Firefox",
+  "summary": "Fast, Private & Safe Web Browser",
+  "developer_name": "Mozilla",
+  "urls": {
+    "homepage": "https://www.mozilla.org/firefox/"
+  },
+  "project_license": "MPL-2.0"
+}
