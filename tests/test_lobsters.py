@@ -48,19 +48,19 @@ def run(tmp_path, result, url=URL):
 ])
 def test_story(tmp_path, url):
     note, body = run(tmp_path, FIXTURE.read_text(), url)
-    assert note.title == "Sample lobster story"
-    assert note.metadata == {"author": "example_user", "tags": ["programming", "web"]}
+    assert note.title == "glibc local privilege escalation bug"
+    assert note.metadata == {"author": "radex", "tags": ["linux", "security"]}
     assert note.warnings == []
-    assert "Submitted by example_user" in body
+    assert "Submitted by radex" in body
     assert "[Open on Lobsters]" not in body
-    assert "(<https://example.org/story>)" in body
-    assert "Tags: programming, web" in body
-    assert body.endswith(
-        "## Comments\n\n"
-        "### alice\n\nFirst top-level comment.\n\n"
-        "### bob\n\nSecond top-level comment.\n\nWith a second paragraph."
-    )
-    assert "nested" not in body
+    assert "(<https://wakefield.co/research/glibc-local-privilege-escalation>)" in body
+    assert "Tags: linux, security" in body
+    assert body.startswith("Submitted by radex\n\n")
+    assert "## Comments\n\n### FRIGN\n\n" in body
+    assert "\n\n### williewillus\n\n" in body
+    assert body.endswith("\n\n### einacio\n\nThat prose is quite illegible, I couldn't even finish it")
+    assert "### xx" not in body
+    assert "I totally agree" not in body
     assert "[deleted]" not in body
 
 
@@ -78,13 +78,21 @@ def test_deleted_comments_are_skipped_and_ten_are_kept(tmp_path):
     comments = []
     for index in range(1, 15):
         comments.append({
-            "user": f"user{index}",
+            "commenting_user": f"user{index}",
             "comment_plain": f"Comment {index}",
             "is_deleted": index in {2, 6},
-            "comments": [{"user": "nested", "comment_plain": "Nested reply"}],
+            "parent_comment": None,
+            "depth": 0,
         })
-    comments.insert(4, {"user": None, "comment_plain": None, "is_deleted": True})
-    data = {"title": "Many comments", "url": "https://example.org/story", "comments": comments}
+        comments.append({
+            "commenting_user": "nested",
+            "comment_plain": "Nested reply",
+            "is_deleted": False,
+            "parent_comment": "parent",
+            "depth": 1,
+        })
+    comments.insert(4, {"commenting_user": None, "comment_plain": None, "is_deleted": True})
+    data = {"title": "Many comments", "url": "https://example.org/story", "submitter_user": "alice", "comments": comments}
     note, body = run(tmp_path, json.dumps(data))
     expected = [1, 3, 4, 5, 7, 8, 9, 10, 11, 12]
     assert [line for line in body.splitlines() if line.startswith("### ")] == [
@@ -94,14 +102,14 @@ def test_deleted_comments_are_skipped_and_ten_are_kept(tmp_path):
         f"Comment {index}" for index in expected
     ]
     assert "user13" not in body and "user14" not in body and "nested" not in body
-    assert note.metadata == {}
-    expected_body = "[https://example.org/story](<https://example.org/story>)\n\n## Comments"
+    assert note.metadata == {"author": "alice"}
+    expected_body = "Submitted by alice\n\n[https://example.org/story](<https://example.org/story>)\n\n## Comments"
     expected_body += "".join(f"\n\n### user{index}\n\nComment {index}" for index in expected)
     assert body == expected_body
 
 
 def test_text_post_without_url_or_tags_links_story_page(tmp_path):
-    data = {"title": "Ask Lobsters", "url": "", "submitted_by": "alice", "comments": []}
+    data = {"title": "Ask Lobsters", "url": "", "submitter_user": "alice", "comments": []}
     note, body = run(tmp_path, json.dumps(data))
     assert note.title == "Ask Lobsters"
     assert note.metadata == {"author": "alice"}

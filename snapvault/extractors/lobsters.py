@@ -34,7 +34,10 @@ def comments_blocks(comments, url):
             break
         if not isinstance(comment, dict):
             continue
-        author, text = comment.get("user"), comment.get("comment_plain")
+        # The API returns a flat list that also holds replies.
+        if comment.get("parent_comment") or (comment.get("depth") or 0) > 0:
+            continue
+        author, text = comment.get("commenting_user"), comment.get("comment_plain")
         # Deleted and moderated comments have no readable text, and their user may be gone.
         if comment.get("is_deleted") or not isinstance(author, str) or not author.strip():
             continue
@@ -65,7 +68,7 @@ def extract(capture, ctx):
         title = data["title"]
         if not isinstance(title, str) or not title.strip():
             raise ValueError("Missing title")
-        author = data.get("submitted_by")
+        author = data.get("submitter_user")
         author = author.strip() if isinstance(author, str) else ""
         link = data.get("url")
         link = link.strip() if isinstance(link, str) else ""

@@ -1,34 +1,85 @@
 {
   "short_id": "ldpnxo",
   "short_id_url": "https://lobste.rs/s/ldpnxo",
-  "title": "Sample lobster story",
-  "url": "https://example.org/story",
+  "title": "glibc local privilege escalation bug",
+  "url": "https://wakefield.co/research/glibc-local-privilege-escalation",
   "description": "",
-  "submitted_by": "example_user",
-  "tags": ["programming", "web"],
+  "submitter_user": "radex",
+  "tags": [
+    "linux",
+    "security"
+  ],
   "comments": [
     {
-      "short_id": "c1",
-      "user": "alice",
-      "comment_plain": "First top-level comment.",
+      "short_id": "gdi2kl",
+      "created_at": "2026-12-29T22:44:19.746-06:00",
+      "last_edited_at": "2026-12-30T01:57:53.574-06:00",
       "is_deleted": false,
-      "comments": [
-        {"user": "nested", "comment_plain": "A reply that is not top level."}
-      ]
+      "is_moderated": false,
+      "score": 46,
+      "flags": 0,
+      "parent_comment": null,
+      "comment": "<p>I am so sick of these clanker slop writeups. They are all written in the same pathetic, long-winded, silicon valley sales-pitch way. In a way they are very exhausting to read. A human writeup would have been at least 60% shorter and easier to follow.</p>\n<p>I don't understand the laziness of the author: It's a cool finding after all.</p>\n<p>But maybe the Internet really is dying: Clankers find vulnerabilities, clankers write blog articles. They are not really fit or even meant for human consumption. Said articles are instead meant to be summarised by clankers, to be included in other slop writeups people love to throw at each other, with neither the originator nor recipient usually reading them.</p>\n<p>It's all just about pumping out tokens, appearing busy. Once you sign this Faustian pact, it's hard to back out again.</p>\n<p>A brave new world.</p>\n",
+      "comment_plain": "I am so sick of these clanker slop writeups. They are all written in the same pathetic, long-winded, silicon valley sales-pitch way. In a way they are very exhausting to read. A human writeup would have been at least 60% shorter and easier to follow.\r\n\r\nI don't understand the laziness of the author: It's a cool finding after all.\r\n\r\nBut maybe the Internet really is dying: Clankers find vulnerabilities, clankers write blog articles. They are not really fit or even meant for human consumption. Said articles are instead meant to be summarised by clankers, to be included in other slop writeups people love to throw at each other, with neither the originator nor recipient usually reading them.\r\n\r\nIt's all just about pumping out tokens, appearing busy. Once you sign this Faustian pact, it's hard to back out again.\r\n\r\nA brave new world.",
+      "depth": 0,
+      "commenting_user": "FRIGN",
+      "short_id_url": "https://lobste.rs/c/gdi2kl",
+      "url": "https://lobste.rs/s/ldpnxo/glibc_local_privilege_escalation_bug#c_gdi2kl"
     },
     {
-      "short_id": "c2",
-      "user": "bob",
-      "comment_plain": "Second top-level comment.\n\nWith a second paragraph.",
+      "short_id": "n6rujv",
+      "created_at": "2026-12-29T19:01:58.469-06:00",
+      "last_edited_at": "2026-12-29T19:02:06.594-06:00",
       "is_deleted": false,
-      "comments": []
+      "is_moderated": false,
+      "score": 28,
+      "flags": 0,
+      "parent_comment": null,
+      "comment": "<p>Exhibit N of locales and encodings causing bugs and vulnerabilities.</p>\n<p>At what point do we go the openbsd route, declare everything as utf8 from the kernel up, and ignore any attempt to the contrary?</p>\n",
+      "comment_plain": "Exhibit N of locales and encodings causing bugs and vulnerabilities.\r\n\r\nAt what point do we go the openbsd route, declare everything as utf8 from the kernel up, and ignore any attempt to the contrary?",
+      "depth": 0,
+      "commenting_user": "williewillus",
+      "short_id_url": "https://lobste.rs/c/n6rujv",
+      "url": "https://lobste.rs/s/ldpnxo/glibc_local_privilege_escalation_bug#c_n6rujv"
     },
     {
-      "short_id": "c3",
-      "user": null,
+      "short_id": "4b7ebm",
+      "created_at": "2026-12-30T02:37:49.786-06:00",
+      "last_edited_at": "2026-12-30T02:37:49.680-06:00",
+      "is_deleted": false,
+      "is_moderated": false,
+      "score": 8,
+      "flags": 0,
+      "parent_comment": "gdi2kl",
+      "comment": "<p>I totally agree.</p>\n<p>It's even more disheartening when you compare it to the Qualys' write-up for Looney Tunables, which is pretty similar to this vulnerability: <a href=\"https://www.qualys.com/2023/10/03/cve-2023-4911/looney-tunables-local-privilege-escalation-glibc-ld-so.txt\" rel=\"ugc\">https://www.qualys.com/2023/10/03/cve-2023-4911/looney-tunables-local-privilege-escalation-glibc-ld-so.txt</a></p>\n<p>Even though it's fully plaintext, it's obviously written by a person (or people) and is just so much more pleasant to read, and has <em>me</em> excited for / interested in the vulnerability as a result, because it's clear that the researcher(s) who found and exploited this were passionate about it. LLMs can mimic being enthusiastic about it (which they often do, by over-dramatizing everything), but this just creates a sort of cognitive dissonance which is hard to put into words that just turns me off reading it.</p>\n<p>I've been writing security research write-ups for a decade now and while I wouldn't say I'm the best writer (and you can probably get any decently large LLM to spit out something much better than what I write with some directed prompting), I could never imagine replacing writing any of it with getting an LLM to do it for me. I feel like the output simply wouldn't have my... \"voice\"? Which is the primary reason I enjoy human-written write-ups ten times as much as LLM-generated ones - which, unfortunately, seems to be the majority of published work these days.</p>\n",
+      "comment_plain": "I totally agree.\r\n\r\nIt's even more disheartening when you compare it to the Qualys' write-up for Looney Tunables, which is pretty similar to this vulnerability: https://www.qualys.com/2023/10/03/cve-2023-4911/looney-tunables-local-privilege-escalation-glibc-ld-so.txt\r\n\r\nEven though it's fully plaintext, it's obviously written by a person (or people) and is just so much more pleasant to read, and has _me_ excited for / interested in the vulnerability as a result, because it's clear that the researcher(s) who found and exploited this were passionate about it. LLMs can mimic being enthusiastic about it (which they often do, by over-dramatizing everything), but this just creates a sort of cognitive dissonance which is hard to put into words that just turns me off reading it.\r\n\r\nI've been writing security research write-ups for a decade now and while I wouldn't say I'm the best writer (and you can probably get any decently large LLM to spit out something much better than what I write with some directed prompting), I could never imagine replacing writing any of it with getting an LLM to do it for me. I feel like the output simply wouldn't have my... \"voice\"? Which is the primary reason I enjoy human-written write-ups ten times as much as LLM-generated ones - which, unfortunately, seems to be the majority of published work these days.",
+      "depth": 1,
+      "commenting_user": "xx",
+      "short_id_url": "https://lobste.rs/c/4b7ebm",
+      "url": "https://lobste.rs/s/ldpnxo/glibc_local_privilege_escalation_bug#c_4b7ebm"
+    },
+    {
+      "short_id": "gone",
+      "commenting_user": null,
       "comment_plain": "[deleted]",
       "is_deleted": true,
-      "comments": []
+      "parent_comment": null
+    },
+    {
+      "short_id": "h849sn",
+      "created_at": "2026-12-29T16:39:10.555-06:00",
+      "last_edited_at": "2026-12-29T16:39:10.441-06:00",
+      "is_deleted": false,
+      "is_moderated": false,
+      "score": 15,
+      "flags": 1,
+      "parent_comment": null,
+      "comment": "<p>That prose is quite illegible, I couldn't even finish it</p>\n",
+      "comment_plain": "That prose is quite illegible, I couldn't even finish it",
+      "depth": 0,
+      "commenting_user": "einacio",
+      "short_id_url": "https://lobste.rs/c/h849sn",
+      "url": "https://lobste.rs/s/ldpnxo/glibc_local_privilege_escalation_bug#c_h849sn"
     }
   ]
 }
