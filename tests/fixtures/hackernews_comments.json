@@ -1,0 +1,25 @@
+{
+  "id": 123,
+  "type": "story",
+  "title": "Sample story",
+  "children": [
+    {
+      "id": 125,
+      "author": "bob",
+      "text": "<p>Second by rank</p>",
+      "children": []
+    },
+    {
+      "id": 124,
+      "author": "alice",
+      "text": "<p>First by rank with <a href=\"https:&#x2F;&#x2F;example.org&#x2F;a\">a link</a></p>",
+      "children": []
+    },
+    {
+      "id": 126,
+      "author": null,
+      "text": null,
+      "children": []
+    }
+  ]
+}
