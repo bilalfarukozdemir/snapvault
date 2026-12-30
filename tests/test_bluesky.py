@@ -42,10 +42,12 @@ def run(tmp_path, result, url=URL, profile="sample.example.org"):
     return note, render_blocks(note.blocks)
 
 
-def changed(author=None, text="Sample *post* text"):
+def changed(author=None, text="Sample *post* text", embed=None):
     data = json.loads(FIXTURE.read_text())
     data["thread"]["post"]["author"].update(author or {})
     data["thread"]["post"]["record"]["text"] = text
+    if embed is not None:
+        data["thread"]["post"]["embed"] = embed
     return json.dumps(data)
 
 
@@ -87,3 +89,37 @@ def test_fallback(tmp_path, result, warning):
     note, body = run(tmp_path, result)
     assert (note.title, body) == (fallback_title(URL), f"[Open post](<{URL}>)")
     assert note.warnings == [warning]
+
+
+PHOTOS = {"images": [
+    {"fullsize": "https://cdn.example.org/1.jpg", "alt": "A cat"},
+    {"fullsize": "https://cdn.example.org/2.jpg", "alt": ""},
+]}
+
+
+def test_photos_follow_the_text(tmp_path):
+    note, body = run(tmp_path, changed(embed=PHOTOS))
+    assert body == (r"Sample \*post\* text" "\n\n"
+                    "[Image: A cat](<https://cdn.example.org/1.jpg>)\n\n"
+                    "[Image: Photo](<https://cdn.example.org/2.jpg>)")
+    assert note.metadata == {"author": "sample.example.org"}
+    assert note.warnings == []
+
+
+def test_post_with_only_photos(tmp_path):
+    note, body = run(tmp_path, changed(text="", embed={"images": [
+        {"fullsize": "https://cdn.example.org/1.jpg", "alt": "A cat"}]}))
+    assert (note.title, body) == ("Post by Sample Author",
+                                  "[Image: A cat](<https://cdn.example.org/1.jpg>)")
+    assert note.warnings == []
+
+
+@pytest.mark.parametrize("embed", [
+    None, [], {}, {"images": None},
+    {"images": ["x", {}, {"fullsize": 42, "alt": "Bad"}, {"fullsize": ""}]},
+    {"video": {"playlist": "https://cdn.example.org/video.m3u8"}},
+])
+def test_post_without_valid_photos_is_unchanged(tmp_path, embed):
+    note, body = run(tmp_path, changed(embed=embed))
+    assert body == r"Sample \*post\* text"
+    assert note.warnings == []
