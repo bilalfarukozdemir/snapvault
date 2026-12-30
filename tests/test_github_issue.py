@@ -116,3 +116,31 @@ def test_fallback(tmp_path, result, warning):
     assert note.title == fallback_title(URL)
     assert body == f"[Open on GitHub](<{URL}>)"
     assert note.warnings == [warning]
+
+
+HTML_BODY = (
+    '<p><strong>This issue tracker is a tool</strong> for '
+    '<a href="https://example.org/guide">the guide</a>.</p>'
+    '<ul><li>First item</li><li>Second <code>value</code></li></ul>'
+    '<div class="highlight highlight-source-python"><pre>print("hi")</pre></div>'
+)
+
+
+def test_issue_body_html_becomes_markdown(tmp_path):
+    note, body = run(tmp_path, fixture(body_html=HTML_BODY))
+    assert note.title == "Sample issue"
+    assert note.warnings == []
+    assert body == (
+        "Issue by example-user (open)\n\n"
+        "**This issue tracker is a tool** for [the guide](<https://example.org/guide>).\n\n"
+        "- First item\n- Second `value`\n\n"
+        "```python\nprint(\"hi\")\n```"
+    )
+
+
+def test_issue_body_html_empty_or_broken_falls_back_to_plain_text(tmp_path):
+    note, body = run(tmp_path, FIXTURE.read_text())
+    assert r"First \*line\*" in body
+    note, body = run(tmp_path, fixture(body_html="  "))
+    assert r"First \*line\*" in body
+    assert note.warnings == []
