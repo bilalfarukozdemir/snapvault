@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "snapvault"
-version = "0.10.0"
+version = "0.11.0"
 description = "Turn shared captures into Markdown notes in your own repository."
 requires-python = ">=3.11"
 dependencies = ["requests>=2.31", "PyYAML>=6", "idna>=3"]
@@ -26,6 +26,14 @@ snapvault https://github.com/python/cpython --print
 It knows YouTube, Reddit, X, Hacker News, GitHub, Wikipedia, npm, Steam and more, and uses a
 generic article extractor for other pages. The same project can also save links shared from an
 Android phone into your own GitHub repository.
+
+Two optional parts: YouTube transcripts, and an MCP server that lets Claude, Cursor and other AI
+agents read links and save them in a folder you choose.
+
+```sh
+pipx install 'snapvault[mcp,youtube]'
+claude mcp add snapvault -- snapvault mcp --to ~/notes
+```
 
 Documentation: https://github.com/bilalfarukozdemir/snapvault
 """}

@@ -34,8 +34,8 @@ android {
         applicationId = "com.ironcoreapps.snapvault"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.10.0"
+        versionCode = 11
+        versionName = "0.11.0"
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"$githubClientId\"")
         buildConfigField("String", "GITHUB_APP_SLUG", "\"$githubAppSlug\"")
     }
