@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from html.parser import HTMLParser
 from itertools import chain
-from urllib.parse import urljoin
+from urllib.parse import urldefrag, urljoin
 
 from snapvault.models import Note, fallback_title, fetch_warning
 from snapvault.render import (
@@ -348,13 +348,25 @@ def inline(node, url):
     return children
 
 
+def is_same_page_fragment(href, url):
+    """Whether href points to a #fragment on the same page as url."""
+    href = (href or "").strip()
+    if not href:
+        return False
+    if href.startswith("#"):
+        return True
+    target, fragment = urldefrag(urljoin(url, href))
+    page, _ = urldefrag(url)
+    return bool(fragment) and target == page
+
+
 def is_permalink(node, url):
     """The "link to this section" that documentation sites add to a heading."""
     if isinstance(node, str) or node.tag != "a":
         return False
     # Docusaurus puts a zero-width space in the link.
     text = plain(node).replace("\u200b", "").strip()
-    if (node.attrs.get("href") or "").strip().startswith("#") and text in {"", "¶", "#", "§"}:
+    if is_same_page_fragment(node.attrs.get("href"), url) and text in {"", "¶", "#", "§"}:
         # A media-only fragment anchor is content, not a decorative permalink.
         return not split_linked_media(node, url)[1]
     return False
@@ -365,6 +377,23 @@ def without_permalinks(node, url):
         return node
     return Element(node.tag, node.attrs, [
         without_permalinks(child, url) for child in node.children if not is_permalink(child, url)])
+
+
+def unwrap_heading_self_link(node, url):
+    """Unwrap a heading whose only content is a link to a #fragment on the same page."""
+    visible = [
+        child for child in node.children
+        if (isinstance(child, str) and child.strip())
+        or (isinstance(child, Element) and not is_hidden(child))
+    ]
+    if (
+        len(visible) == 1
+        and isinstance(visible[0], Element)
+        and visible[0].tag == "a"
+        and is_same_page_fragment(visible[0].attrs.get("href"), url)
+    ):
+        return Element(node.tag, node.attrs, visible[0].children)
+    return node
 
 
 def as_code(inlines):
@@ -508,8 +537,8 @@ def blocks(nodes, url, wrapper_language=""):
             flush()
             child_language = highlight_language(node) or wrapper_language
             if tag in HEADINGS:
-                result.append(Heading(
-                    int(tag[1]), space_media_links(inline(without_permalinks(node, url), url))))
+                heading = unwrap_heading_self_link(without_permalinks(node, url), url)
+                result.append(Heading(int(tag[1]), space_media_links(inline(heading, url))))
             elif tag == "pre":
                 result.append(CodeBlock(
                     plain(node).strip("\r\n"), code_language(node, wrapper_language)))

@@ -232,14 +232,14 @@ def test_wikipedia_article_noise(tmp_path):
     assert "[1]" not in body
 
 
-def parse_article(html):
+def parse_article(html, url="https://example.org/"):
     from snapvault.extractors.article import ArticleParser, blocks, plain
 
     parser = ArticleParser()
     parser.feed(html)
     parser.close()
     title = "".join(plain(child) for child in parser.title.children) if parser.title else ""
-    return title, render_blocks(blocks((parser.main or parser.root).children, "https://example.org/"))
+    return title, render_blocks(blocks((parser.main or parser.root).children, url))
 
 
 @pytest.mark.parametrize(("attribute", "expected"), [
@@ -608,13 +608,29 @@ def test_article_code_language_names(name, expected):
     ('<h2><a href="#basic-use">§</a> Basic use</h2>', "## Basic use"),
     ('<h2>Basic use<a href="#basic-use"><svg><path></path></svg></a></h2>', "## Basic use"),
     ('<h2>Basic use<a href="#basic-use">\u200b</a></h2>', "## Basic use"),
-    ('<h2><a href="#basic-use">Basic use</a></h2>',
-     "## [Basic use](<https://example.org/#basic-use>)"),
+    ('<h2><a href="#basic-use">Basic use</a></h2>', "## Basic use"),
     ('<h2>Use <a href="/b">#</a></h2>', r"## Use [\#](<https://example.org/b>)"),
     ('<p>See <a href="#note">#</a></p>', r"See [\#](<https://example.org/#note>)"),
 ])
 def test_article_heading_permalinks(html, expected):
     assert parse_article(f"<main>{html}</main>")[1] == expected
+
+
+@pytest.mark.parametrize(("html", "expected"), [
+    ('<h2><a class="header" href="#lists">Lists</a></h2>', "## Lists"),
+    ('<h2><a href="https://example.org/markdown.html#lists">Lists</a></h2>', "## Lists"),
+    ('<h2><a href="#lists">The <code>a_b</code> option</a></h2>', "## The `a_b` option"),
+    ('<h2><a href="https://example.org/other.html#lists">Lists</a></h2>',
+     "## [Lists](<https://example.org/other.html#lists>)"),
+    ('<h2><a href="/other">Other</a></h2>', "## [Other](<https://example.org/other>)"),
+    ('<h2>See <a href="#lists">Lists</a></h2>',
+     "## See [Lists](<https://example.org/markdown.html#lists>)"),
+    ('<h2><a href="#lists">Lists</a> details</h2>',
+     "## [Lists](<https://example.org/markdown.html#lists>) details"),
+])
+def test_article_heading_self_links(html, expected):
+    url = "https://example.org/markdown.html"
+    assert parse_article(f"<main>{html}</main>", url=url)[1] == expected
 
 
 @pytest.mark.parametrize(("html", "expected"), [
