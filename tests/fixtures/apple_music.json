@@ -1,0 +1,16 @@
+{
+  "resultCount": 1,
+  "results": [
+    {
+      "wrapperType": "collection",
+      "collectionType": "Album",
+      "collectionId": 1708308989,
+      "trackId": 1708308989,
+      "collectionName": "1989 (Taylor's Version)",
+      "artistName": "Taylor Swift",
+      "primaryGenreName": "Pop",
+      "releaseDate": "2023-10-27T07:00:00Z",
+      "trackCount": 22
+    }
+  ]
+}
