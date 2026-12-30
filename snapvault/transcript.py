@@ -1,16 +1,17 @@
 """Fetch the transcript of a YouTube video with the optional youtube-transcript-api package."""
 
 import re
+import socket
 from urllib.parse import parse_qs, urlsplit
 
 import requests
 
-from snapvault.models import TOTAL_TIMEOUT, bounded
+from snapvault.models import FetchError, PinnedAdapter, bounded, check_public_url
 
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 PARAGRAPH_SECONDS = 60
 # Sound tracks have ids such as "tr.4"; 4 marks the original and other numbers mark dubs.
-ORIGINAL_AUDIO = re.compile(r'"audioTrackId":"([A-Za-z-]+)\.4"')
+ORIGINAL_AUDIO = re.compile(r'"audioTrackId":"([A-Za-z0-9-]+)\.4"')
 
 
 def video_id(url):
@@ -74,6 +75,68 @@ def paragraphs(snippets):
     return [(start, " ".join(texts)) for start, texts in result]
 
 
+class YouTubeAdapter(requests.adapters.BaseAdapter):
+    """Apply the network rules of Context.get to every request and redirect of a session."""
+
+    def __init__(self, ctx):
+        super().__init__()
+        self.ctx = ctx
+        self.resolver = ctx.resolver or socket.getaddrinfo
+        self.deadline = ctx.clock() + ctx.total_timeout
+
+    def send(self, request, **kwargs):
+        # The options of the session are ignored: TLS is always verified and proxies are never used.
+        parts = urlsplit(request.url)
+        host = parts.hostname or ""
+        if parts.scheme != "https" or not (host == "youtube.com" or host.endswith(".youtube.com")):
+            raise FetchError("Only https addresses of YouTube are allowed")
+        addresses = check_public_url(request.url, self.resolver)
+        for address in addresses:
+            try:
+                return self.send_to(address, parts, request)
+            except (requests.ConnectionError, requests.Timeout):
+                if address == addresses[-1]:
+                    raise
+
+    def send_to(self, address, parts, request):
+        remaining = self.deadline - self.ctx.clock()
+        if remaining <= 0:
+            raise FetchError("Total time limit exceeded")
+        literal = f"[{address}]" if address.version == 6 else str(address)
+        if parts.port is not None:
+            literal += f":{parts.port}"
+        pinned = request.copy()
+        pinned.url = parts._replace(netloc=literal).geturl()
+        pinned.headers["Host"] = parts.netloc
+        adapter = PinnedAdapter(parts.hostname)
+        try:
+            response = adapter.send(pinned, stream=True, verify=True, proxies={},
+                                    timeout=(min(5, remaining), min(10, remaining)))
+            try:
+                content = self.ctx._read(response, response.headers, request.url, self.deadline)
+            finally:
+                response.close()
+        finally:
+            adapter.close()
+        # The session reads cookies and redirects from the response, so it needs the real address.
+        response._content, response._content_consumed = content.content, True
+        response.url, response.request = request.url, request
+        return response
+
+    def close(self):
+        pass
+
+
+def youtube_session(ctx):
+    session = requests.Session()
+    session.trust_env = False
+    session.max_redirects = ctx.max_redirects
+    adapter = YouTubeAdapter(ctx)
+    session.mount("https://", adapter)
+    session.mount("http://", adapter)  # it refuses these
+    return session
+
+
 def fetch_transcript(url, ctx):
     """Return (language, paragraphs), or None when there is no transcript to be had.
 
@@ -82,21 +145,17 @@ def fetch_transcript(url, ctx):
     video = video_id(url)
     if video is None or not isinstance(ctx.http, requests.Session):
         return None
-    try:
-        from youtube_transcript_api import YouTubeTranscriptApi, YouTubeTranscriptApiException
-    except ModuleNotFoundError:
-        return None
 
     def work():
-        session = requests.Session()
-        session.trust_env = False
-        track = choose(YouTubeTranscriptApi(http_client=session).list(video),
+        from youtube_transcript_api import YouTubeTranscriptApi
+
+        track = choose(YouTubeTranscriptApi(http_client=youtube_session(ctx)).list(video),
                        lambda: original_language(video, ctx))
         label = track.language_code + (" (automatic)" if track.is_generated else "")
         return label, paragraphs(track.fetch())
 
     try:
-        language, found = bounded(work, TOTAL_TIMEOUT)
-    except (YouTubeTranscriptApiException, OSError, ValueError, LookupError):
+        language, found = bounded(work, ctx.total_timeout)
+    except Exception:  # noqa: BLE001 - the package is optional and may fail in any way
         return None
     return (language, found) if found else None

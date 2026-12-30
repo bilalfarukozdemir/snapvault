@@ -21,8 +21,9 @@ It needs Python 3.11 or newer; `uv tool install snapvault` works too.
   title. It works with one link at a time.
 - Existing files are never overwritten. If a page cannot be read, the note still holds the
   link and a warning is printed.
-- YouTube transcripts need an optional package: `pipx install 'snapvault[youtube]'`. The note then
-  has the transcript in the spoken language, with a link to the video for each minute.
+- YouTube transcripts need an optional package: `pipx install --force 'snapvault[youtube]'`.
+  The note then has the transcript in the spoken language, with a link to the video for each
+  minute. (`--force` also updates a snapvault that you installed without the option.)
 
 YouTube, Reddit, X, Bluesky, Hacker News, Stack Overflow, GitHub, Wikipedia, npm, PyPI and
 [other sites](#known-limits) have their own extractors. Other pages use a
@@ -34,9 +35,15 @@ snapvault can run as a local [MCP](https://modelcontextprotocol.io) server, so C
 other agents can read a link as clean Markdown or save it in your notes folder.
 
 ```sh
-pipx install 'snapvault[mcp,youtube]'
+pipx install --force 'snapvault[mcp,youtube]'
+mkdir -p ~/notes
 claude mcp add snapvault -- snapvault mcp --to ~/notes
 ```
+
+This adds it to Claude Code for the current project; use `claude mcp add --scope user` for all
+projects. The folder has to exist. `claude mcp get snapvault` shows whether it connects, and a new
+session has the tools. If the `snapvault` command is not found, run `pipx ensurepath` and open a
+new terminal, or use the full path of the command.
 
 For other apps, add this to their MCP settings, with the full path of your folder:
 

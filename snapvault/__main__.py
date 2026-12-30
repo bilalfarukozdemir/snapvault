@@ -28,7 +28,7 @@ def serve(folder):
         if (exc.name or "").partition(".")[0] != "mcp":
             raise
         print("Could not start: the MCP server needs an extra package. Install it with "
-              "pipx install 'snapvault[mcp]'", file=sys.stderr)
+              "pipx install --force 'snapvault[mcp,youtube]'", file=sys.stderr)
         return 1
     try:
         server = create_server(folder)

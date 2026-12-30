@@ -31,7 +31,8 @@ Two optional parts: YouTube transcripts, and an MCP server that lets Claude, Cur
 agents read links and save them in a folder you choose.
 
 ```sh
-pipx install 'snapvault[mcp,youtube]'
+pipx install --force 'snapvault[mcp,youtube]'
+mkdir -p ~/notes
 claude mcp add snapvault -- snapvault mcp --to ~/notes
 ```
 

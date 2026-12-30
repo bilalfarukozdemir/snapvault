@@ -1,10 +1,14 @@
+import io
+from email.message import Message
 from types import SimpleNamespace
+from xml.etree.ElementTree import ParseError
 
 import pytest
 import requests
+import urllib3
 
 from snapvault.extractors import youtube
-from snapvault.models import Context
+from snapvault.models import MAX_BYTES, Context, FetchError
 from snapvault.render import render_blocks
 from snapvault.transcript import (
     choose,
@@ -60,6 +64,8 @@ def test_original_language_comes_from_the_page(tmp_path):
             return SimpleNamespace(text=self.text, raise_for_status=lambda: None)
 
     assert original_language(ID, Context(tmp_path, Page())) == "tr"
+    Page.text = '{"audioTrackId":"en.3"},{"audioTrackId":"es-419.4"}'
+    assert original_language(ID, Context(tmp_path, Page())) == "es-419"
     Page.text = "no sound tracks"
     assert original_language(ID, Context(tmp_path, Page())) is None
 
@@ -103,3 +109,176 @@ def test_package_answers_and_failures(tmp_path, monkeypatch):
     assert fetch_transcript(URL, ctx) is None
     monkeypatch.setattr(package.YouTubeTranscriptApi, "list", refuse)
     assert fetch_transcript(URL, ctx) is None
+
+
+PUBLIC, PRIVATE = "142.250.187.110", "192.168.1.1"
+
+
+def answer(body=b"", status=200, **headers):
+    headers = {name.replace("_", "-"): value for name, value in headers.items()}
+    message = Message()
+    for name, value in headers.items():
+        message[name] = value
+    original = SimpleNamespace(msg=message, isclosed=lambda: False, close=lambda: None)
+    response = requests.Response()
+    response.status_code = status
+    response.headers.update(headers)
+    response.raw = urllib3.HTTPResponse(io.BytesIO(body), headers=headers, preload_content=False,
+                                        original_response=original)
+    return response
+
+
+class Network:
+    """Stands in for the sockets below requests and gives out the prepared answers in order."""
+
+    def __init__(self, tmp_path, monkeypatch):
+        self.package = pytest.importorskip("youtube_transcript_api", reason="needs the youtube extra")
+        self.monkeypatch = monkeypatch
+        self.answers, self.sent, self.addresses, self.now = [], [], [PUBLIC], 0
+        self.ctx = Context(tmp_path, requests.Session(), clock=lambda: self.now,
+                           resolver=lambda *args, **kwargs: [(0, 0, 0, "", (address, 443))
+                                                             for address in self.addresses])
+
+        def send(adapter, request, **kwargs):
+            self.sent.append(SimpleNamespace(request=request, adapter=adapter, **kwargs))
+            result = self.answers.pop(0)
+            if isinstance(result, Exception):
+                raise result
+            result.url, result.request = request.url, request
+            return result
+
+        monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", send)
+
+    def run(self, probe):
+        """Call probe with the session that the package gets; return its result or error."""
+        outcome = []
+
+        class Api:
+            def __init__(self, http_client):
+                self.session = http_client
+
+            def list(self, video):
+                try:
+                    outcome.append(probe(self.session))
+                except OSError as exc:
+                    outcome.append(exc)
+                return [track("en", snippets=[snippet(0, "Hi")])]
+
+        self.monkeypatch.setattr(self.package, "YouTubeTranscriptApi", Api)
+        assert fetch_transcript(URL, self.ctx) == ("en", [(0, "Hi")])
+        return outcome[0]
+
+
+@pytest.fixture
+def network(tmp_path, monkeypatch):
+    return Network(tmp_path, monkeypatch)
+
+
+@pytest.mark.parametrize("error", [ParseError, AttributeError, TypeError])
+def test_no_package_error_loses_the_note(network, monkeypatch, error):
+    def fail(self, video):
+        raise error("unexpected")
+
+    monkeypatch.setattr(network.package.YouTubeTranscriptApi, "list", fail)
+    assert fetch_transcript(URL, network.ctx) is None
+
+
+def test_an_interrupt_is_not_swallowed(network, monkeypatch):
+    def interrupt(self, video):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(network.package.YouTubeTranscriptApi, "list", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        fetch_transcript(URL, network.ctx)
+
+
+@pytest.mark.parametrize(("body", "expected"), [
+    (b'<transcript><text start="0" dur="1">Hi</text></transcript>', ("en", [(0, "Hi")])),
+    (b"", None), (b"<html><p>Sorry", None),
+])
+def test_package_connects_only_to_the_checked_address(network, body, expected):
+    captions = (b'{"playabilityStatus": {"status": "OK"}, "captions": '
+                b'{"playerCaptionsTracklistRenderer": {"captionTracks": [{"languageCode": "en", '
+                b'"baseUrl": "https://www.youtube.com/api/timedtext?v=1", '
+                b'"name": {"runs": [{"text": "English"}]}}]}}}')
+    network.answers = [answer(b'"INNERTUBE_API_KEY": "key"'), answer(captions), answer(body)]
+    assert fetch_transcript(URL, network.ctx) == expected
+    assert [call.request.method for call in network.sent] == ["GET", "POST", "GET"]
+    for call in network.sent:
+        assert call.request.url.startswith(f"https://{PUBLIC}/")
+        assert call.request.headers["Host"] == "www.youtube.com"
+        assert call.adapter.hostname == "www.youtube.com"
+        assert call.timeout == (5, 10) and not call.proxies and call.verify is True
+
+
+REFUSED = ["http://www.youtube.com/", "https://example.com/", "https://youtube.com.example.com/",
+           "https://notyoutube.com/", "https://127.0.0.1/", "https://me:pw@www.youtube.com/"]
+
+
+@pytest.mark.parametrize("url", REFUSED)
+def test_session_refuses_other_places(network, url):
+    network.answers = [answer()]
+    assert isinstance(network.run(lambda session: session.get(url)), FetchError)
+    assert network.sent == []
+
+
+@pytest.mark.parametrize("url", REFUSED)
+def test_session_refuses_redirects_to_other_places(network, url):
+    network.answers = [answer(status=302, Location=url), answer()]
+    assert isinstance(network.run(lambda session: session.get(URL)), FetchError)
+    assert len(network.sent) == 1
+
+
+def test_session_checks_the_address_of_every_request(network):
+    network.addresses = [PUBLIC, PRIVATE]
+    network.answers = [answer()]
+    assert isinstance(network.run(lambda session: session.get(URL)), FetchError)
+    assert network.sent == []
+
+    def rebind(session):
+        network.addresses = [PUBLIC]
+        network.answers = [answer(), answer()]
+        session.get(URL)
+        network.addresses = [PRIVATE]
+        session.get(URL)
+
+    assert isinstance(network.run(rebind), FetchError)
+    assert len(network.sent) == 1
+
+
+def test_session_keeps_cookies_and_the_real_address(network):
+    network.answers = [
+        answer(status=302, Location="https://m.youtube.com/b",
+               Set_Cookie="a=1; Domain=.youtube.com; Path=/"), answer(b"ok")]
+    response = network.run(lambda session: session.get("https://youtube.com/a"))
+    assert response.url == "https://m.youtube.com/b" and response.text == "ok"
+    assert response.history[0].url == "https://youtube.com/a"
+    second = network.sent[1].request
+    assert second.headers["Cookie"] == "a=1" and second.headers["Host"] == "m.youtube.com"
+    assert second.url == f"https://{PUBLIC}/b"
+
+
+def test_session_tries_the_next_address(network):
+    network.addresses = ["2a00:1450:4017::200e", PUBLIC]
+    network.answers = [requests.ConnectionError("unreachable"), answer(b"ok")]
+    assert network.run(lambda session: session.get("https://youtube.com/a")).text == "ok"
+    assert [call.request.url for call in network.sent] == [
+        "https://[2a00:1450:4017::200e]/a", f"https://{PUBLIC}/a"]
+
+
+@pytest.mark.parametrize("headers", [{}, {"Content_Length": str(MAX_BYTES + 1)}])
+def test_session_limits_the_size(network, headers):
+    network.answers = [answer(b"x" * (MAX_BYTES + 1), **headers)]
+    assert isinstance(network.run(lambda session: session.get(URL)), FetchError)
+
+
+def test_session_stops_when_the_time_is_up(network):
+    def late(session):
+        network.now = 26
+        session.get(URL)
+        network.now = 31
+        session.get(URL)
+
+    network.answers = [answer(), answer()]
+    assert isinstance(network.run(late), FetchError)
+    assert [call.timeout for call in network.sent] == [(4, 4)]

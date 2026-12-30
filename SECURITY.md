@@ -21,7 +21,8 @@ clients may create invalid captures, and processing may be interrupted.
 ### Controls
 
 - The optional MCP server talks to a local client over standard input and output and opens no
-  port. It uses the same fetch rules as the rest of snapvault. Notes are written only to the
+  port. It uses the same fetch rules as the rest of snapvault. The optional transcript package
+  gets a connection with these rules too, and it can only reach youtube.com over HTTPS. Notes are written only to the
   folder given when it starts, under a generated name, and existing files are never changed.
   Page text can still try to mislead the agent that reads it (prompt injection), so review what
   the agent does with other tools.

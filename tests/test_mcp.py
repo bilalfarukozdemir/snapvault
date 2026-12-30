@@ -78,6 +78,38 @@ def test_long_notes_come_in_parts(monkeypatch):
     assert outside[0] and negative[0]
 
 
+class Counting(HTTP):
+    """Changes the page on every download."""
+
+    def __init__(self):
+        self.urls = []
+
+    def get(self, url, **kwargs):
+        self.urls.append(url)
+        super().__init__(f"version{len(self.urls)} " * 100)
+        return super().get(url)
+
+
+def test_later_parts_come_from_the_same_download(monkeypatch):
+    monkeypatch.setattr(mcp_server, "PART_LENGTH", 300)
+    http = Counting()
+    _, results = use(mcp_server.create_server(http=http),
+                     *(("read_link", {"url": URL, "start": start}) for start in (0, 300, 9999, 0, 300)))
+    assert http.urls == [URL, URL]
+    assert "version1 " in results[1][1] and "version2" not in results[1][1]
+    assert results[2][0] and "start must be between" in results[2][1]
+    assert "version2 " in results[4][1] and "version1 " not in results[4][1]
+
+
+def test_remembers_only_the_last_notes(monkeypatch):
+    monkeypatch.setattr(mcp_server, "PART_LENGTH", 300)
+    http = Counting()
+    urls = [f"{URL}{number}" for number in range(9)]
+    use(mcp_server.create_server(http=http), *(("read_link", {"url": url}) for url in urls),
+        ("read_link", {"url": urls[1], "start": 300}), ("read_link", {"url": urls[0], "start": 300}))
+    assert http.urls == [*urls, urls[0]]
+
+
 def test_problems_reach_the_agent_without_private_details(tmp_path):
     server = mcp_server.create_server(tmp_path, Offline())
     _, [invalid, read, saved] = use(server, ("read_link", {"url": "file:///etc/passwd"}),
@@ -107,4 +139,4 @@ def test_command_explains_the_missing_package(monkeypatch, capsys):
     monkeypatch.setitem(sys.modules, "mcp", None)
     monkeypatch.setattr(sys, "argv", ["snapvault", "mcp"])
     assert cli.main() == 1
-    assert "snapvault[mcp]" in capsys.readouterr().err
+    assert "snapvault[mcp" in capsys.readouterr().err
