@@ -247,6 +247,8 @@ class Context:
     total_timeout: float = TOTAL_TIMEOUT
     clock: Any = time.monotonic
     user_agent: str = field(default_factory=default_user_agent)
+    transcript_language: str | None = None
+    transcript_warning: str | None = None
 
     def __post_init__(self):
         if self.http is None:
