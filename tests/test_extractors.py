@@ -737,6 +737,62 @@ def test_page_with_text_ignores_its_description(tmp_path):
     assert note.title != "Other" and render_blocks(note.blocks) == "text"
 
 
+@pytest.mark.parametrize(("html", "expected"), [
+    (
+        ('<p>The formula <math xmlns="http://www.w3.org/1998/Math/MathML">'
+         '<semantics><mrow><mi>a</mi><mo>=</mo><mi>b</mi></mrow>'
+         '<annotation encoding="application/x-tex">a=b</annotation>'
+         '</semantics></math> holds.</p>'),
+        "The formula `a=b` holds.",
+    ),
+    (
+        ('<p>Energy <math xmlns="http://www.w3.org/1998/Math/MathML">'
+         '<semantics><mrow><mi>E</mi><mo>=</mo><mi>m</mi><msup><mi>c</mi><mn>2</mn></msup></mrow>'
+         '<annotation encoding="application/x-tex">E = mc^2</annotation>'
+         '</semantics></math> is famous.</p>'),
+        "Energy `E = mc^2` is famous.",
+    ),
+    (
+        ('<p>The formula <math xmlns="http://www.w3.org/1998/Math/MathML">'
+         '<mrow><mi>a</mi><mo>=</mo><mi>b</mi></mrow></math> holds.</p>'),
+        "The formula a=b holds.",
+    ),
+    (
+        ('<p>Given <span class="katex">'
+         '<span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML">'
+         '<semantics><mrow><mi>a</mi><mo>=</mo><mi>b</mi></mrow>'
+         '<annotation encoding="application/x-tex">a=b</annotation>'
+         '</semantics></math></span>'
+         '<span class="katex-html" aria-hidden="true">'
+         '<span class="base"><span class="strut" style="height:0.4306em;"></span>'
+         '<span class="mord mathnormal">a</span><span class="mrel">=</span>'
+         '<span class="mord mathnormal">b</span></span></span>'
+         '</span>, we see.</p>'),
+        "Given `a=b`, we see.",
+    ),
+    (
+        ('<p>Padded <math><semantics><mrow><mi>a</mi><mo>=</mo><mi>b</mi></mrow>'
+         '<annotation encoding="application/x-tex">\n  a = b\n</annotation>'
+         '</semantics></math>.</p>'),
+        "Padded `a = b`.",
+    ),
+    (
+        ('<p>Empty <math><semantics><mrow><mi>a</mi><mo>=</mo><mi>b</mi></mrow>'
+         '<annotation encoding="application/x-tex"></annotation>'
+         '</semantics></math>.</p>'),
+        "Empty a=b.",
+    ),
+    (
+        ('<p>See <a href="/eq"><math><semantics><mrow><mi>a</mi><mo>=</mo><mi>b</mi></mrow>'
+         '<annotation encoding="application/x-tex">a=b</annotation>'
+         '</semantics></math></a>.</p>'),
+        "See [a=b](<https://example.org/eq>).",
+    ),
+])
+def test_article_math_formulas(html, expected):
+    assert parse_article(f"<main>{html}</main>")[1] == expected
+
+
 @pytest.mark.parametrize("html,expected", [
     ("<dl><dt>Term</dt><dd>Meaning</dd></dl>", "**Term**\n\nMeaning"),
     ("<dl><dt>a <em>b</em> <code>c</code></dt><dd>d</dd></dl>", "**a *b* `c`**\n\nd"),
