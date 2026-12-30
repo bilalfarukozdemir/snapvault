@@ -708,3 +708,19 @@ def test_page_with_text_ignores_its_description(tmp_path):
     note, _ = extract({"kind": "url", "url": "https://example.org/a"},
                       Context(tmp_path, StubHTTP(html)))
     assert note.title != "Other" and render_blocks(note.blocks) == "text"
+
+
+@pytest.mark.parametrize("html,expected", [
+    ("<dl><dt>Term</dt><dd>Meaning</dd></dl>", "**Term**\n\nMeaning"),
+    ("<dl><dt>a <em>b</em> <code>c</code></dt><dd>d</dd></dl>", "**a *b* `c`**\n\nd"),
+    ("<dl><div><dt>One</dt><dt>Two</dt><dd>x</dd></div></dl>", "**One**\n\n**Two**\n\nx"),
+    ("<dl><dt><p>Block</p></dt><dd>x</dd></dl>", "Block\n\nx"),
+    ("<dl><dt> </dt><dd>x</dd></dl>", "x"),
+    ("<dl><dt><b>Bold</b></dt><dd>x</dd></dl>", "**Bold**\n\nx"),
+    ("<dl><dt><i><b>a</b></i> b</dt><dd>x</dd></dl>", "***a* b**\n\nx"),
+    ("<dl><dt><a href='/f'><code>f()</code></a></dt><dd>x</dd></dl>",
+     "**[f()](<https://example.org/f>)**\n\nx"),
+    ("<dl><dt>\n  Term\n</dt><dd>x</dd></dl>", "**Term**\n\nx"),
+])
+def test_definition_lists(html, expected):
+    assert parse_article(f"<main>{html}</main>")[1] == expected

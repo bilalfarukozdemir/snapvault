@@ -489,6 +489,19 @@ def list_item(node, url, wrapper_language=""):
     return item
 
 
+def without_strong(inlines):
+    """Unwrap bold text, because nested ** marks cancel each other out."""
+    result = []
+    for item in inlines:
+        if isinstance(item, Strong):
+            result.extend(without_strong(item.inlines))
+        elif isinstance(item, (Emphasis, Strikethrough)):
+            result.append(type(item)(without_strong(item.inlines)))
+        else:
+            result.append(item)
+    return result
+
+
 def blocks(nodes, url, wrapper_language=""):
     result, pending = [], []
 
@@ -523,6 +536,8 @@ def blocks(nodes, url, wrapper_language=""):
                     if not isinstance(child, str) or child.strip()
                     if not isinstance(child, Element) or not is_hidden(child)
                 ], ordered=ordered, start=start))
+            elif tag == "dt" and not any(contains_blocks(child, url) for child in node.children):
+                result.append(Paragraph([Strong(space_media_links(without_strong(inline(node, url))))]))
             else:
                 result.extend(blocks(node.children, url, child_language))
         else:
