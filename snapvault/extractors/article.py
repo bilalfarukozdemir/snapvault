@@ -39,6 +39,10 @@ CONTAINERS = {
     "dl", "dt", "dd",
 }
 HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
+TEX_ENCODINGS = {
+    "application/x-tex", "text/x-tex", "application/x-latex", "text/x-latex",
+    "text/latex", "tex", "latex",
+}
 BLOCK_TAGS = CONTAINERS | HEADINGS | {"p", "pre", "blockquote", "ul", "ol"}
 PARAGRAPH_BOUNDARIES = CONTAINERS | HIDDEN | {"ul", "ol"}
 LIST_BOUNDARIES = {"ul", "ol"} | HIDDEN
@@ -74,9 +78,15 @@ def is_noise(node):
     return node.noise
 
 
+def is_katex_html(node):
+    classes = (node.attrs.get("class") or "").lower().split()
+    return ("katex-html" in classes
+            and (node.attrs.get("aria-hidden") or "").strip().lower() == "true")
+
+
 def is_hidden(node):
     return (node.tag in HIDDEN | CONTROLS or node.is_control or is_noise(node)
-            or node.concealed)
+            or node.concealed or is_katex_html(node))
 
 
 class ArticleParser(HTMLParser):
@@ -176,6 +186,24 @@ class ArticleParser(HTMLParser):
             self.stack[-1].children.append(data)
 
 
+def math_tex(node):
+    """Return the TeX source from a <math> element's <annotation>, or None."""
+    for child in node.children:
+        if not isinstance(child, Element) or is_hidden(child):
+            continue
+        if child.tag == "annotation":
+            encoding = (child.attrs.get("encoding") or "").strip().lower()
+            if encoding in TEX_ENCODINGS:
+                tex = " ".join(plain(child).split())
+                if tex:
+                    return tex
+        elif child.tag != "math":
+            tex = math_tex(child)
+            if tex:
+                return tex
+    return None
+
+
 def plain(node):
     if isinstance(node, str):
         return node
@@ -183,6 +211,10 @@ def plain(node):
         return ""
     if node.tag == "br":
         return "\n"
+    if node.tag == "math":
+        tex = math_tex(node)
+        if tex is not None:
+            return tex
     return "".join(plain(child) for child in node.children)
 
 
@@ -280,6 +312,10 @@ def inline(node, url):
         link = media_link(node, url)
         if link:
             return [link]
+    if node.tag == "math":
+        tex = math_tex(node)
+        if tex is not None:
+            return [Code(tex)]
     children = [item for child in node.children for item in inline(child, url)]
     if node.tag == "sup" and children and all(
             isinstance(item, (Text, Emphasis, Strong)) for item in children):
