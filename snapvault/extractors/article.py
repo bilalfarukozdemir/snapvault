@@ -373,12 +373,17 @@ def inline(node, url):
         if not (node.attrs.get("href") or "").strip():
             # A named anchor such as <a id="notes"> is a position in the page, not a link.
             return [item for child in node.children for item in inline(child, url)]
+        try:
+            target = urljoin(url, node.attrs["href"])
+        except ValueError:
+            # A malformed address must not discard the rest of the article. Keep the text.
+            return [item for child in node.children for item in inline(child, url)]
         rest, media = split_linked_media(node, url)
         text = plain(rest)
         label = text if text.strip() else image_text(rest) or text
         if not media:
-            return [Link(label, urljoin(url, node.attrs["href"]))]
-        result = [Link(label.rstrip(), urljoin(url, node.attrs["href"]))] if label.strip() else []
+            return [Link(label, target)]
+        result = [Link(label.rstrip(), target)] if label.strip() else []
         for link in media:
             if result:
                 result.append(Text(" "))
@@ -425,7 +430,10 @@ def is_same_page_fragment(href, url):
         return False
     if href.startswith("#"):
         return True
-    target, fragment = urldefrag(urljoin(url, href))
+    try:
+        target, fragment = urldefrag(urljoin(url, href))
+    except ValueError:
+        return False
     page, _ = urldefrag(url)
     return bool(fragment) and target == page
 

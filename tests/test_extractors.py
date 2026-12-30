@@ -680,6 +680,34 @@ def test_article_heading_self_links(html, expected):
 
 
 @pytest.mark.parametrize(("html", "expected"), [
+    (('<p>Before <a href="http://[broken">the <strong>bad</strong> '
+      '<em>link</em> <code>x_y</code></a> after.</p>'),
+     "Before the **bad** *link* `x_y` after."),
+    ('<ul><li><a href="/good">good</a> and <a href="http://[broken"><b>bad</b></a></li></ul>',
+     "- [good](<https://example.org/good>) and **bad**"),
+    ('<h2>Title <a href="http://[broken"><i>part</i></a></h2>', "## Title *part*"),
+    ('<p>See <a href="/story">story</a>.</p>', "See [story](<https://example.org/story>)."),
+])
+def test_article_malformed_link_becomes_text(html, expected):
+    assert parse_article(f"<main>{html}</main>")[1] == expected
+
+
+def test_article_with_malformed_link_saves_rest(tmp_path):
+    html = ('<html><head><title>Lost wonders</title></head><body><main>'
+            '<h1>Lost wonders</h1><p>First paragraph.</p>'
+            '<p>Footer <a href="http://[broken">broken link</a>.</p>'
+            '</main></body></html>')
+    note, source = extract({"kind": "url", "url": "https://example.org/story"},
+                           Context(tmp_path, StubHTTP(html)))
+    assert source == "article"
+    assert note.warnings == []
+    body = render_blocks(note.blocks)
+    assert "First paragraph." in body
+    assert "Footer broken link." in body
+    assert "http://[broken" not in body
+
+
+@pytest.mark.parametrize(("html", "expected"), [
     ("x<sup>2</sup> is not x2", "x^2 is not x2"),
     ("10<sup>-3</sup> m", "10^(-3) m"),
     ("e<sup><i>n</i> + 1</sup> m", "e^(n + 1) m"),
