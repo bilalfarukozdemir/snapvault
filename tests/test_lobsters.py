@@ -7,9 +7,9 @@ from snapvault.extractors import extract, lobsters
 from snapvault.models import Context, fallback_title
 from snapvault.render import render_blocks
 
-URL = "https://lobste.rs/s/ldpnxo"
+URL = "https://lobste.rs/s/abc123"
 FIXTURE = Path(__file__).parent / "fixtures" / "lobsters.json"
-API_URL = "https://lobste.rs/s/ldpnxo.json"
+API_URL = "https://lobste.rs/s/abc123.json"
 
 
 class Response:
@@ -44,30 +44,30 @@ def run(tmp_path, result, url=URL):
 
 @pytest.mark.parametrize("url", [
     URL, URL + "/", URL + "/sample-lobster-story", URL + "/sample-title/?ref=1#c1",
-    "https://www.lobste.rs/s/ldpnxo/sample-title",
+    "https://www.lobste.rs/s/abc123/sample-title",
 ])
 def test_story(tmp_path, url):
     note, body = run(tmp_path, FIXTURE.read_text(), url)
-    assert note.title == "glibc local privilege escalation bug"
-    assert note.metadata == {"author": "radex", "tags": ["linux", "security"]}
+    assert note.title == "Example library bug"
+    assert note.metadata == {"author": "alice", "tags": ["linux", "security"]}
     assert note.warnings == []
-    assert "Submitted by radex" in body
+    assert "Submitted by alice" in body
     assert "[Open on Lobsters]" not in body
-    assert "(<https://wakefield.co/research/glibc-local-privilege-escalation>)" in body
+    assert "(<https://example.org/articles/example-bug>)" in body
     assert "Tags: linux, security" in body
-    assert body.startswith("Submitted by radex\n\n")
-    assert "## Comments\n\n### FRIGN\n\n" in body
-    assert "\n\n### williewillus\n\n" in body
-    assert body.endswith("\n\n### einacio\n\nThat prose is quite illegible, I couldn't even finish it")
-    assert "### xx" not in body
-    assert "I totally agree" not in body
+    assert body.startswith("Submitted by alice\n\n")
+    assert "## Comments\n\n### bob\n\nFirst top-level comment.\n\nSecond paragraph." in body
+    assert "\n\n### carol\n\nAnother top-level comment." in body
+    assert body.endswith("\n\n### erin\n\nLast top-level comment, with a link to https://example.org/other.")
+    assert "### dave" not in body
+    assert "A reply that is not shown" not in body
     assert "[deleted]" not in body
 
 
 @pytest.mark.parametrize("url", [
-    "https://lobste.rs/", "https://lobste.rs/s/", "https://lobste.rs/s/ldpnxo/extra/more",
-    "https://lobste.rs/stories", "https://lobste.rs/u/example", "https://example.org/s/ldpnxo",
-    "https://lobste.rs/s/ldpnxo-two",
+    "https://lobste.rs/", "https://lobste.rs/s/", "https://lobste.rs/s/abc123/extra/more",
+    "https://lobste.rs/stories", "https://lobste.rs/u/example", "https://example.org/s/abc123",
+    "https://lobste.rs/s/abc123-two",
 ])
 def test_other_pages_do_not_match(url):
     assert not lobsters.matches({"kind": "url", "url": url})
@@ -114,7 +114,7 @@ def test_text_post_without_url_or_tags_links_story_page(tmp_path):
     assert note.title == "Ask Lobsters"
     assert note.metadata == {"author": "alice"}
     assert note.warnings == []
-    assert body == "Submitted by alice\n\n[https://lobste.rs/s/ldpnxo](<https://lobste.rs/s/ldpnxo>)"
+    assert body == "Submitted by alice\n\n[https://lobste.rs/s/abc123](<https://lobste.rs/s/abc123>)"
     assert "## Comments" not in body
 
 
