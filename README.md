@@ -237,7 +237,7 @@ The `user_agent` setting overrides the default HTTP identification header.
   requests, GitLab project descriptions, Stack Overflow questions, PubMed articles, Bluesky
   posts, Steam
   games, Vimeo videos, Spotify links, SoundCloud tracks, Apple Podcasts shows, App Store
-  apps, npm, PyPI and crates.io packages, Codeberg repositories and Wikipedia introductions in any language. Other
+  apps, Apple Music albums, npm, PyPI and crates.io packages, Codeberg repositories and Wikipedia introductions in any language. Other
   links, including blogs, use a generic HTML article extractor. YouTube transcripts need the
   `youtube` extra and work only from a computer: YouTube refuses most cloud addresses, such as
   those of GitHub Actions, so notes saved from the phone do not have them.
