@@ -1,0 +1,20 @@
+{
+  "packages": {
+    "laravel/framework": [
+      {
+        "name": "laravel/framework",
+        "description": "The Laravel Framework.",
+        "version": "v11.44.0",
+        "license": ["MIT"],
+        "homepage": "https://laravel.com"
+      },
+      {
+        "name": "laravel/framework",
+        "description": "The Laravel Framework.",
+        "version": "v11.43.0",
+        "license": ["MIT"],
+        "homepage": "https://laravel.com"
+      }
+    ]
+  }
+}
