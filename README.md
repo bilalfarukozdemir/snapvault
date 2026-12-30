@@ -232,7 +232,7 @@ The `user_agent` setting overrides the default HTTP identification header.
 
 ## Known limits
 
-- Dedicated extractors cover YouTube metadata, X posts and photos, Hacker News
+- Dedicated extractors cover YouTube metadata (description, length and publication date), X posts and photos, Hacker News
   items, Reddit post titles, GitHub repository descriptions, GitHub issues and pull
   requests, GitLab project descriptions, Stack Overflow questions, PubMed articles, Bluesky
   posts, Steam
