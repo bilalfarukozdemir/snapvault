@@ -1,0 +1,34 @@
+{
+  "short_id": "ldpnxo",
+  "short_id_url": "https://lobste.rs/s/ldpnxo",
+  "title": "Sample lobster story",
+  "url": "https://example.org/story",
+  "description": "",
+  "submitted_by": "example_user",
+  "tags": ["programming", "web"],
+  "comments": [
+    {
+      "short_id": "c1",
+      "user": "alice",
+      "comment_plain": "First top-level comment.",
+      "is_deleted": false,
+      "comments": [
+        {"user": "nested", "comment_plain": "A reply that is not top level."}
+      ]
+    },
+    {
+      "short_id": "c2",
+      "user": "bob",
+      "comment_plain": "Second top-level comment.\n\nWith a second paragraph.",
+      "is_deleted": false,
+      "comments": []
+    },
+    {
+      "short_id": "c3",
+      "user": null,
+      "comment_plain": "[deleted]",
+      "is_deleted": true,
+      "comments": []
+    }
+  ]
+}
