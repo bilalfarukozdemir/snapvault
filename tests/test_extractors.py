@@ -346,6 +346,22 @@ def test_article_explicit_head_end_tag(tmp_path):
     assert render_blocks(note.blocks) == "Readable article paragraph."
 
 
+@pytest.mark.parametrize("stray", ["<div>Stray</div>", "Stray", "<div><p>Stray"])
+def test_article_title_after_stray_content_in_head(stray):
+    title, body = parse_article(
+        f"<head>{stray}<title>Sample story</title><meta name='author' content='Ann'></head>"
+        "<body><p>Readable article paragraph.</p></body>"
+    )
+    assert title == "Sample story"
+    assert body == "Stray\n\nReadable article paragraph."
+
+
+@pytest.mark.parametrize("end", ["</head>", "<body>", "</head><body>"])
+def test_article_title_after_the_head_is_not_the_page_title(end):
+    title, _ = parse_article(f"<head><div>Stray</div>{end}<title>fake</title><p>visible</p>")
+    assert title == ""
+
+
 def test_decorative_images_are_skipped():
     _, body = parse_article(
         "<main><p>Text</p><img src='/spacer.gif' alt=''><img src='/bare.gif' alt>"
