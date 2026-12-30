@@ -36,12 +36,12 @@ class HTTP:
         return Response(self.result)
 
 
-def run(tmp_path, result, url=URL):
+def run(tmp_path, result, url=URL, site="stackoverflow", question=123):
     http = HTTP(result)
     note, source = extract({"kind": "url", "url": url}, Context(tmp_path, http))
     assert source == "stackoverflow"
-    assert http.calls == [("https://api.stackexchange.com/2.3/questions/123",
-                           {"site": "stackoverflow", "filter": "withbody"})]
+    assert http.calls == [(f"https://api.stackexchange.com/2.3/questions/{question}",
+                           {"site": site, "filter": "withbody"})]
     return note, render_blocks(note.blocks)
 
 
@@ -67,7 +67,9 @@ def test_question_without_tags(tmp_path):
 @pytest.mark.parametrize("url", [
     "https://stackoverflow.com/", "https://stackoverflow.com/questions",
     "https://stackoverflow.com/questions/tagged/python", "https://stackoverflow.com/users/123/a",
-    "https://superuser.com/questions/123/a", "https://pt.stackoverflow.com/questions/123/a",
+    "https://pt.stackoverflow.com/questions/123/a", "https://stackexchange.com/questions/123/a",
+    "https://superuser.com/questions/tagged/python", "https://superuser.com.evil.org/questions/123/a",
+    "https://notstackexchange.com/questions/123/a",
 ])
 def test_other_pages_do_not_match(url):
     assert not stackoverflow.matches({"kind": "url", "url": url})
@@ -103,9 +105,9 @@ class AnswerHTTP(HTTP):
         return Response(self.answer)
 
 
-def run_answer(tmp_path, question, answer):
+def run_answer(tmp_path, question, answer, url=URL):
     http = AnswerHTTP(question, answer)
-    note, source = extract({"kind": "url", "url": URL}, Context(tmp_path, http))
+    note, source = extract({"kind": "url", "url": url}, Context(tmp_path, http))
     assert source == "stackoverflow"
     return note, render_blocks(note.blocks), http.calls
 
@@ -125,6 +127,27 @@ def test_accepted_answer(tmp_path):
     assert body == (
         "Some *sample* text:\n\n```\na < b\n```\n\nTags: python, c++\n\n"
         "## [Accepted answer](<https://stackoverflow.com/a/456>)\n\n"
+        "Use `a < b` like this:\n\n```\nif (a < b) {}\n```"
+    )
+
+
+@pytest.mark.parametrize("url, site_name, host", [
+    ("https://superuser.com/questions/123/a", "superuser", "superuser.com"),
+    ("https://askubuntu.com/questions/123/a", "askubuntu", "askubuntu.com"),
+    ("https://tex.stackexchange.com/questions/123/a", "tex", "tex.stackexchange.com"),
+])
+def test_accepted_answer_uses_question_site(tmp_path, url, site_name, host):
+    question = json.loads(FIXTURE.read_text())
+    question["items"][0]["accepted_answer_id"] = 456
+    _, body, calls = run_answer(tmp_path, json.dumps(question), ANSWER_FIXTURE.read_text(), url)
+    assert calls == [
+        ("https://api.stackexchange.com/2.3/questions/123",
+         {"site": site_name, "filter": "withbody"}),
+        (ANSWER_URL, {"site": site_name, "filter": "withbody"}),
+    ]
+    assert body == (
+        "Some *sample* text:\n\n```\na < b\n```\n\nTags: python, c++\n\n"
+        f"## [Accepted answer](<https://{host}/a/456>)\n\n"
         "Use `a < b` like this:\n\n```\nif (a < b) {}\n```"
     )
 
