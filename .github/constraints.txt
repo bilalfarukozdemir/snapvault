@@ -1,7 +1,7 @@
 # Exact versions used by CI and the processing workflow (pip install -c).
 # This is a constraints file: it pins versions but does not install anything
 # by itself. Update it deliberately, for example:
-#   python -m pip install --upgrade '.[dev,mcp]' && python -m pip freeze --exclude-editable
+#   python -m pip install --upgrade '.[dev,mcp,youtube]' && python -m pip freeze --exclude-editable
 # then review the diff and run the tests before committing.
 annotated-types==0.9.0
 anyio==4.17.0
@@ -12,6 +12,7 @@ cffi==2.1.1
 charset-normalizer==3.5.3
 click==8.5.1
 cryptography==51.0.1
+defusedxml==0.7.1
 h11==0.16.0
 httpcore2==2.18.4
 httpx2==2.18.4
@@ -44,3 +45,4 @@ typing-inspection==0.4.5
 typing_extensions==4.16.0
 urllib3==2.8.1
 uvicorn==0.58.0
+youtube-transcript-api==1.2.6
