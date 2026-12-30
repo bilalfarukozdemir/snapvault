@@ -1,0 +1,24 @@
+{
+  "id": 607454,
+  "default_locale": "en-US",
+  "name": {
+    "en-US": "uBlock Origin",
+    "fr": "uBlock Origin"
+  },
+  "summary": {
+    "en-US": "Finally, an efficient wide-spectrum content blocker. Easy on CPU and memory.",
+    "fr": "Un bloqueur de nuisances efficace, qui m\u00e9nagera votre processeur et votre m\u00e9moire vive."
+  },
+  "current_version": {
+    "version": "1.78.2",
+    "license": {
+      "id": 6,
+      "is_custom": false,
+      "name": {
+        "en-US": "GNU General Public License v3.0 only"
+      },
+      "slug": "GPL-3.0-only"
+    }
+  },
+  "average_daily_users": 11077536
+}
