@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from html.parser import HTMLParser
 from itertools import chain
-from urllib.parse import urljoin
+from urllib.parse import urldefrag, urljoin
 
 from snapvault.models import Note, fallback_title, fetch_warning
 from snapvault.render import (
@@ -215,7 +215,8 @@ def plain(node):
         tex = math_tex(node)
         if tex is not None:
             return tex
-    return "".join(plain(child) for child in node.children)
+    text = "".join(plain(child) for child in node.children)
+    return f'"{text}"' if node.tag == "q" and text.strip() else text
 
 
 def image_text(node):
@@ -224,6 +225,63 @@ def image_text(node):
         return ""
     alt = (node.attrs.get("alt") or "") if node.tag == "img" else ""
     return " ".join(filter(None, [alt.strip(), *(image_text(child) for child in node.children)]))
+
+
+def srcset_size(descriptors):
+    """The number in "480w" or "2x". A size that makes no sense comes last."""
+    for descriptor in descriptors.split():
+        if descriptor[-1] in "wx" and re.fullmatch(r"\d+(?:\.\d+)?|\.\d+", descriptor[:-1]):
+            return float(descriptor[:-1])
+    return 0.0
+
+
+def srcset_image(srcset, url):
+    """The address of the largest usable image in srcset, or None."""
+    found, largest = None, -1.0
+    # A comma ends a candidate only after its address or its size: addresses may contain commas.
+    # HTML separates them with ASCII whitespace only.
+    for candidate in re.finditer(
+            r"([^ \t\n\f\r,][^ \t\n\f\r]*(?<!,))(?:[ \t\n\f\r]+([^ \t\n\f\r,][^,]*))?", srcset or ""):
+        size = srcset_size(candidate[2] or "1x")
+        if size <= largest:
+            continue
+        try:
+            address = urljoin(url, candidate[1])
+        except ValueError:
+            continue
+        if safe_url(address):
+            found, largest = address, size
+    return found
+
+
+def with_picture_source(picture, url):
+    """The children of picture. Its image gets the first usable <source> if its own srcset has none."""
+    source, children = None, list(picture.children)
+    for index, child in enumerate(children):
+        if isinstance(child, str):
+            continue
+        if child.tag == "source":
+            source = source or srcset_image(child.attrs.get("srcset"), url)
+        elif child.tag == "img":
+            if source and not srcset_image(child.attrs.get("srcset"), url):
+                children[index] = Element("img", {**child.attrs, "srcset": source})
+            break  # A picture has one image. More would copy a long address many times.
+    return children
+
+
+def image_address(node, url):
+    """The usable address of an image. Without one, the first that at least names something."""
+    named = ""
+    for name in ("src", "data-src"):  # Lazy-loaded images have a placeholder in src, or nothing.
+        value = (node.attrs.get(name) or "").strip()
+        try:
+            address = urljoin(url, value) if value else ""
+        except ValueError:
+            continue  # A malformed address must not discard the rest of the article.
+        if safe_url(address):
+            return address
+        named = named or address
+    return srcset_image(node.attrs.get("srcset"), url) or named
 
 
 class _MediaLink(Link):
@@ -296,18 +354,10 @@ def inline(node, url):
             result.append(link)
         return result
     if node.tag == "img":
-        src = (node.attrs.get("src") or "").strip()
         if "alt" in node.attrs and not (node.attrs["alt"] or "").strip():
             return []  # An empty alt attribute marks a decorative image.
-        if not src or src.lower().startswith("data:"):
-            # Lazy-loaded images may use an inline placeholder or omit src entirely.
-            lazy_src = (node.attrs.get("data-src") or "").strip()
-            if lazy_src:
-                try:
-                    return [Image(urljoin(url, lazy_src), node.attrs.get("alt") or "")]
-                except ValueError:
-                    pass  # A malformed lazy URL must not discard the rest of the article.
-        return [Image(urljoin(url, src), node.attrs.get("alt") or "")] if src else []
+        address = image_address(node, url)
+        return [Image(address, node.attrs.get("alt") or "")] if address else []
     if node.tag in {"audio", "video"}:
         link = media_link(node, url)
         if link:
@@ -316,13 +366,16 @@ def inline(node, url):
         tex = math_tex(node)
         if tex is not None:
             return [Code(tex)]
-    children = [item for child in node.children for item in inline(child, url)]
+    nodes = with_picture_source(node, url) if node.tag == "picture" else node.children
+    children = [item for child in nodes for item in inline(child, url)]
     if node.tag == "sup" and children and all(
             isinstance(item, (Text, Emphasis, Strong)) for item in children):
         # A footnote marker is a link and stays one.
         text = " ".join(plain(node).split())
         if text:
             return [Text(f"^{text}" if text.isalnum() else f"^({text})")]
+    if node.tag == "q" and any(not isinstance(item, Text) or item.text.strip() for item in children):
+        return [Text('"'), *children, Text('"')]  # Browsers add these marks themselves.
     if node.tag in {"em", "i"}:
         return [Emphasis(children)]
     if node.tag in {"strong", "b"}:
@@ -334,13 +387,25 @@ def inline(node, url):
     return children
 
 
+def is_same_page_fragment(href, url):
+    """Whether href points to a #fragment on the same page as url."""
+    href = (href or "").strip()
+    if not href:
+        return False
+    if href.startswith("#"):
+        return True
+    target, fragment = urldefrag(urljoin(url, href))
+    page, _ = urldefrag(url)
+    return bool(fragment) and target == page
+
+
 def is_permalink(node, url):
     """The "link to this section" that documentation sites add to a heading."""
     if isinstance(node, str) or node.tag != "a":
         return False
     # Docusaurus puts a zero-width space in the link.
     text = plain(node).replace("\u200b", "").strip()
-    if (node.attrs.get("href") or "").strip().startswith("#") and text in {"", "¶", "#", "§"}:
+    if is_same_page_fragment(node.attrs.get("href"), url) and text in {"", "¶", "#", "§"}:
         # A media-only fragment anchor is content, not a decorative permalink.
         return not split_linked_media(node, url)[1]
     return False
@@ -351,6 +416,23 @@ def without_permalinks(node, url):
         return node
     return Element(node.tag, node.attrs, [
         without_permalinks(child, url) for child in node.children if not is_permalink(child, url)])
+
+
+def unwrap_heading_self_link(node, url):
+    """Unwrap a heading whose only content is a link to a #fragment on the same page."""
+    visible = [
+        child for child in node.children
+        if (isinstance(child, str) and child.strip())
+        or (isinstance(child, Element) and not is_hidden(child))
+    ]
+    if (
+        len(visible) == 1
+        and isinstance(visible[0], Element)
+        and visible[0].tag == "a"
+        and is_same_page_fragment(visible[0].attrs.get("href"), url)
+    ):
+        return Element(node.tag, node.attrs, visible[0].children)
+    return node
 
 
 def as_code(inlines):
@@ -475,6 +557,19 @@ def list_item(node, url, wrapper_language=""):
     return item
 
 
+def without_strong(inlines):
+    """Unwrap bold text, because nested ** marks cancel each other out."""
+    result = []
+    for item in inlines:
+        if isinstance(item, Strong):
+            result.extend(without_strong(item.inlines))
+        elif isinstance(item, (Emphasis, Strikethrough)):
+            result.append(type(item)(without_strong(item.inlines)))
+        else:
+            result.append(item)
+    return result
+
+
 def blocks(nodes, url, wrapper_language=""):
     result, pending = [], []
 
@@ -494,8 +589,8 @@ def blocks(nodes, url, wrapper_language=""):
             flush()
             child_language = highlight_language(node) or wrapper_language
             if tag in HEADINGS:
-                result.append(Heading(
-                    int(tag[1]), space_media_links(inline(without_permalinks(node, url), url))))
+                heading = unwrap_heading_self_link(without_permalinks(node, url), url)
+                result.append(Heading(int(tag[1]), space_media_links(inline(heading, url))))
             elif tag == "pre":
                 result.append(CodeBlock(
                     plain(node).strip("\r\n"), code_language(node, wrapper_language)))
@@ -509,6 +604,8 @@ def blocks(nodes, url, wrapper_language=""):
                     if not isinstance(child, str) or child.strip()
                     if not isinstance(child, Element) or not is_hidden(child)
                 ], ordered=ordered, start=start))
+            elif tag == "dt" and not any(contains_blocks(child, url) for child in node.children):
+                result.append(Paragraph([Strong(space_media_links(without_strong(inline(node, url))))]))
             else:
                 result.extend(blocks(node.children, url, child_language))
         else:

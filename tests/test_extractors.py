@@ -232,14 +232,14 @@ def test_wikipedia_article_noise(tmp_path):
     assert "[1]" not in body
 
 
-def parse_article(html):
+def parse_article(html, url="https://example.org/"):
     from snapvault.extractors.article import ArticleParser, blocks, plain
 
     parser = ArticleParser()
     parser.feed(html)
     parser.close()
     title = "".join(plain(child) for child in parser.title.children) if parser.title else ""
-    return title, render_blocks(blocks((parser.main or parser.root).children, "https://example.org/"))
+    return title, render_blocks(blocks((parser.main or parser.root).children, url))
 
 
 @pytest.mark.parametrize(("attribute", "expected"), [
@@ -317,6 +317,71 @@ def test_article_lazy_loaded_images(tmp_path, attributes, expected):
     assert render_blocks(note.blocks) == "News" + ("\n\n" + expected if expected else "")
 
 
+@pytest.mark.parametrize("image,expected", [
+    ("<img srcset='/small.png 480w, /large.png 1200w, /medium.png 800w' alt='A photo'>", "/large.png"),
+    ("<img srcset='/one.png, /two.png 2x, /half.png 1.5x' alt='A photo'>", "/two.png"),
+    ("<img srcset='/w_400,h_300/a.png 400w,\n /w_800,h_600/a.png 800w' alt='A photo'>", "/w_800,h_600/a.png"),
+    ("<img src='data:image/gif;base64,R0' srcset='/large.png 2x' alt='A photo'>", "/large.png"),
+    ("<img src='/original.png' srcset='/large.png 2x' alt='A photo'>", "/original.png"),
+    ("<img data-src='/lazy.png' srcset='/large.png 2x' alt='A photo'>", "/lazy.png"),
+    ("<img data-src='http://[' srcset='/large.png 2x' alt='A photo'>", "/large.png"),
+    ("<img srcset='http://[ 3x, javascript:alert(1) 2x, /good.png' alt='A photo'>", "/good.png"),
+    ("<img src='http://[' srcset='/large.png 2x' alt='A photo'>", "/large.png"),
+    ("<img src='about:blank' srcset='/large.png 2x' alt='A photo'>", "/large.png"),
+    ("<img src='javascript:1' data-src='/lazy.png' alt='A photo'>", "/lazy.png"),
+    ("<img srcset='/a\u00a0b.png 2x' alt='A photo'>", "/a%C2%A0b.png"),
+    ("<picture><source srcset='/a.png'><img alt='A photo'><img alt='Another'></picture>", "/a.png"),
+    ("<img srcset='/odd.png huge, /good.png .5x' alt='A photo'>", "/good.png"),
+    ("<img srcset='/odd.png huge' alt='A photo'>", "/odd.png"),
+    ("<picture><source srcset='/a.webp 1x, /b.webp 2x'><source srcset='/c.png'><img alt='A photo'></picture>",
+     "/b.webp"),
+    ("<picture><source media='print'><source srcset='http://['><source srcset='/c.png'><img alt='A photo'></picture>",
+     "/c.png"),
+    ("<picture><source srcset='/a.webp'><img src='/original.png' alt='A photo'></picture>", "/original.png"),
+    ("<picture><source srcset='/a.webp'><img srcset='/own.png 2x' alt='A photo'></picture>", "/own.png"),
+])
+def test_article_srcset_images(tmp_path, image, expected):
+    html = f"<main><p>News</p><p>{image}</p><p>End</p></main>"
+    note, _ = extract({"kind": "url", "url": "https://example.org/news/story"},
+                      Context(tmp_path, StubHTTP(html)))
+    assert not note.warnings
+    assert render_blocks(note.blocks) == (
+        f"News\n\n[Image: A photo](<https://example.org{expected}>)\n\nEnd")
+
+
+@pytest.mark.parametrize("image", [
+    "<img srcset='http://[ 2x' alt='A photo'>",
+    "<img src='http://[' alt='A photo'>",
+    "<img srcset=' , ,, ' alt='A photo'>",
+    "<img srcset alt='A photo'>",
+    "<img srcset='/spacer.png 2x' alt=''>",
+    "<picture><source srcset='/spacer.png'><img alt=''></picture>",
+    "<picture><source srcset='/a.png'></picture>",
+])
+def test_article_unusable_srcset_keeps_the_article(tmp_path, image):
+    html = f"<main><p>News</p><p>{image}</p><p>End</p></main>"
+    note, source = extract({"kind": "url", "url": "https://example.org/news/story"},
+                           Context(tmp_path, StubHTTP(html)))
+    assert source == "article"
+    assert render_blocks(note.blocks) == "News\n\nEnd"
+
+
+@pytest.mark.parametrize("srcset", ["1" * 200_000, "/a.png " + "1" * 200_000, "/a.png" + "," * 200_000,
+                                    "/a.png" + " " * 200_000 + ",", "/a.png 1x," * 20_000])
+def test_article_long_srcset_is_read_quickly(tmp_path, srcset):
+    start = time.perf_counter()
+    extract({"kind": "url", "url": "https://example.org/news/story"},
+            Context(tmp_path, StubHTTP(f"<main><p>News</p><img srcset='{srcset}'></main>")))
+    assert time.perf_counter() - start < 5
+
+
+def test_article_picture_with_many_images_is_read_quickly(tmp_path):
+    html = f"<main><p>News</p><picture><source srcset='/{'a' * 80_000}'>{'<img>' * 2_000}</picture></main>"
+    start = time.perf_counter()
+    extract({"kind": "url", "url": "https://example.org/news/story"}, Context(tmp_path, StubHTTP(html)))
+    assert time.perf_counter() - start < 2
+
+
 def test_article_depth_and_optional_end_tags():
     _, body = parse_article(
         "<main>" + "<div>" * 40 + "<br/><img/></unknown></br>" + "</div>" * 40
@@ -375,6 +440,17 @@ def test_code_block_language(html, expected):
     ("<pre><code>a_b\n`c`</code></pre>", "```\na_b\n`c`\n```"),
 ])
 def test_inline_code(html, expected):
+    assert parse_article(f"<main>{html}</main>")[1] == expected
+
+
+@pytest.mark.parametrize("html,expected", [
+    ("<p>he said <q>hi</q></p>", 'he said "hi"'),
+    ("<p>a <q>b <em>c</em></q> d</p>", 'a "b *c*" d'),
+    ("<p>a<q></q>b<q> </q>c</p>", "ab c"),
+    ("<p><a href='/x'>see <q>hi</q></a></p>", '[see "hi"](<https://example.org/x>)'),
+    ("<h2>The <q>best</q> tool</h2>", '## The "best" tool'),
+])
+def test_quotation_marks(html, expected):
     assert parse_article(f"<main>{html}</main>")[1] == expected
 
 
@@ -543,13 +619,29 @@ def test_article_code_language_names(name, expected):
     ('<h2><a href="#basic-use">§</a> Basic use</h2>', "## Basic use"),
     ('<h2>Basic use<a href="#basic-use"><svg><path></path></svg></a></h2>', "## Basic use"),
     ('<h2>Basic use<a href="#basic-use">\u200b</a></h2>', "## Basic use"),
-    ('<h2><a href="#basic-use">Basic use</a></h2>',
-     "## [Basic use](<https://example.org/#basic-use>)"),
+    ('<h2><a href="#basic-use">Basic use</a></h2>', "## Basic use"),
     ('<h2>Use <a href="/b">#</a></h2>', r"## Use [\#](<https://example.org/b>)"),
     ('<p>See <a href="#note">#</a></p>', r"See [\#](<https://example.org/#note>)"),
 ])
 def test_article_heading_permalinks(html, expected):
     assert parse_article(f"<main>{html}</main>")[1] == expected
+
+
+@pytest.mark.parametrize(("html", "expected"), [
+    ('<h2><a class="header" href="#lists">Lists</a></h2>', "## Lists"),
+    ('<h2><a href="https://example.org/markdown.html#lists">Lists</a></h2>', "## Lists"),
+    ('<h2><a href="#lists">The <code>a_b</code> option</a></h2>', "## The `a_b` option"),
+    ('<h2><a href="https://example.org/other.html#lists">Lists</a></h2>',
+     "## [Lists](<https://example.org/other.html#lists>)"),
+    ('<h2><a href="/other">Other</a></h2>', "## [Other](<https://example.org/other>)"),
+    ('<h2>See <a href="#lists">Lists</a></h2>',
+     "## See [Lists](<https://example.org/markdown.html#lists>)"),
+    ('<h2><a href="#lists">Lists</a> details</h2>',
+     "## [Lists](<https://example.org/markdown.html#lists>) details"),
+])
+def test_article_heading_self_links(html, expected):
+    url = "https://example.org/markdown.html"
+    assert parse_article(f"<main>{html}</main>", url=url)[1] == expected
 
 
 @pytest.mark.parametrize(("html", "expected"), [
@@ -698,4 +790,20 @@ def test_page_with_text_ignores_its_description(tmp_path):
     ),
 ])
 def test_article_math_formulas(html, expected):
+    assert parse_article(f"<main>{html}</main>")[1] == expected
+
+
+@pytest.mark.parametrize("html,expected", [
+    ("<dl><dt>Term</dt><dd>Meaning</dd></dl>", "**Term**\n\nMeaning"),
+    ("<dl><dt>a <em>b</em> <code>c</code></dt><dd>d</dd></dl>", "**a *b* `c`**\n\nd"),
+    ("<dl><div><dt>One</dt><dt>Two</dt><dd>x</dd></div></dl>", "**One**\n\n**Two**\n\nx"),
+    ("<dl><dt><p>Block</p></dt><dd>x</dd></dl>", "Block\n\nx"),
+    ("<dl><dt> </dt><dd>x</dd></dl>", "x"),
+    ("<dl><dt><b>Bold</b></dt><dd>x</dd></dl>", "**Bold**\n\nx"),
+    ("<dl><dt><i><b>a</b></i> b</dt><dd>x</dd></dl>", "***a* b**\n\nx"),
+    ("<dl><dt><a href='/f'><code>f()</code></a></dt><dd>x</dd></dl>",
+     "**[f()](<https://example.org/f>)**\n\nx"),
+    ("<dl><dt>\n  Term\n</dt><dd>x</dd></dl>", "**Term**\n\nx"),
+])
+def test_definition_lists(html, expected):
     assert parse_article(f"<main>{html}</main>")[1] == expected
