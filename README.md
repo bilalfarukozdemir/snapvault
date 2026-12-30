@@ -61,7 +61,8 @@ For other apps, add this to their MCP settings, with the full path of your folde
 }
 ```
 
-- `read_link` returns the note and writes nothing. Long notes come in parts.
+- `read_link` returns the note and writes nothing. Long notes come in parts; the first part
+  ends with the note's headings and the `start` value to jump to each one.
 - `save_link` writes a new note in the folder you chose and returns its path. The agent cannot
   choose another folder or change existing notes. Without `--to` there is no `save_link`.
 - The text of a page is untrusted and may contain instructions aimed at the agent. The server
