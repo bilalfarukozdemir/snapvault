@@ -1,0 +1,6 @@
+{
+  "name": "postgres",
+  "namespace": "library",
+  "description": "The PostgreSQL object-relational database system provides reliability and data integrity.",
+  "star_count": 13000
+}
