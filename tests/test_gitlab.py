@@ -51,6 +51,7 @@ def test_project(tmp_path, url, path):
     assert calls == [(f"https://gitlab.com/api/v4/projects/{path}", None)]
     assert note.title == "example/tools/sample"
     assert body == r"Sample \*project\* description"
+    assert note.metadata == {"stars": 42, "topics": ["tools", "cli"]}
     assert note.warnings == []
 
 
@@ -80,3 +81,19 @@ def test_fallback(tmp_path, result, warning):
     note, body, _ = run(tmp_path, result)
     assert (note.title, body) == (fallback_title(URL), f"[Open project](<{URL}>)")
     assert note.warnings == [warning]
+
+
+@pytest.mark.parametrize(("changes", "expected"), [
+    ({"star_count": 12, "topics": ["python", "packaging"]},
+     {"stars": 12, "topics": ["python", "packaging"]}),
+    ({"star_count": 0, "topics": []}, {"stars": 0}),
+    ({"star_count": "many", "topics": None}, {}),
+    ({"star_count": True, "topics": "python"}, {}),
+    ({"topics": ["python", 1, None]}, {"topics": ["python"]}),
+    ({}, {}),
+])
+def test_metadata(tmp_path, changes, expected):
+    data = {"path_with_namespace": "a/b", "description": "Text"} | changes
+    note, body, _ = run(tmp_path, json.dumps(data))
+    assert note.metadata == expected
+    assert (body, note.warnings) == ("Text", [])

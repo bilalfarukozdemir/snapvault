@@ -27,6 +27,17 @@ def project(url):
     return None if names[0].lower() in RESERVED or PARTS & set(names[2:]) else path
 
 
+def details(data):
+    """Return what GitLab reports about the project, without missing or unexpected values."""
+    stars, topics = data.get("star_count"), data.get("topics")
+    found = {
+        "stars": stars if isinstance(stars, int) and not isinstance(stars, bool) else None,
+        "topics": [topic for topic in topics if isinstance(topic, str)]
+        if isinstance(topics, list) else None,
+    }
+    return {key: value for key, value in found.items() if value or value == 0}
+
+
 def matches(capture):
     return capture["kind"] == "url" and project(capture["url"]) is not None
 
@@ -46,7 +57,7 @@ def extract(capture, ctx):
         description = data.get("description") or "No description."
         if not isinstance(name, str) or not isinstance(description, str) or not name.strip():
             raise TypeError("unexpected field types")
-        return Note(name, [Paragraph([Text(description)])])
+        return Note(name, [Paragraph([Text(description)])], details(data))
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
         fallback.warnings.append("parse failed: invalid project metadata")
         return fallback

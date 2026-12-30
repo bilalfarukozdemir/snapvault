@@ -1,5 +1,7 @@
 {
   "name": "Sample",
   "path_with_namespace": "example/tools/sample",
-  "description": "Sample *project* description"
+  "description": "Sample *project* description",
+  "star_count": 42,
+  "topics": ["tools", "cli"]
 }
