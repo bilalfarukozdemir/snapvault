@@ -19,7 +19,7 @@ Save a link as a clean Markdown note. No account, API key or server.
 ```sh
 pipx install snapvault
 snapvault https://en.wikipedia.org/wiki/Markdown
-snapvault https://news.ycombinator.com/item?id=1 --to ~/notes
+snapvault "https://news.ycombinator.com/item?id=1" --to ~/notes
 snapvault https://github.com/python/cpython --print
 ```
 
