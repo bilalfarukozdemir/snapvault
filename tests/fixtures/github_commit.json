@@ -1,0 +1,12 @@
+{
+  "sha": "7fff56f5172c48b6f3aedf17ee14ef5c2533dfd1",
+  "commit": {
+    "message": "Fix session cookie handling\n\nKeep the cookie flags when refreshing.\n\nCloses #4494.",
+    "author": {"name": "Jane Doe", "email": "jane@example.com", "date": "2026-01-02T03:04:05Z"}
+  },
+  "author": {"login": "janedoe"},
+  "files": [
+    {"filename": "src/flask/sessions.py", "status": "modified", "additions": 12, "deletions": 3},
+    {"filename": "tests/test_sessions.py", "status": "modified", "additions": 24, "deletions": 0}
+  ]
+}
