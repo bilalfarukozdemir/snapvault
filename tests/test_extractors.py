@@ -656,7 +656,7 @@ def test_article_code_language_names(name, expected):
     ('<h2>Basic use<a href="#basic-use">\u200b</a></h2>', "## Basic use"),
     ('<h2><a href="#basic-use">Basic use</a></h2>', "## Basic use"),
     ('<h2>Use <a href="/b">#</a></h2>', r"## Use [\#](<https://example.org/b>)"),
-    ('<p>See <a href="#note">#</a></p>', r"See [\#](<https://example.org/#note>)"),
+    ('<p>See <a href="#note">#</a></p>', "See #"),
 ])
 def test_article_heading_permalinks(html, expected):
     assert parse_article(f"<main>{html}</main>")[1] == expected
@@ -669,14 +669,25 @@ def test_article_heading_permalinks(html, expected):
     ('<h2><a href="https://example.org/other.html#lists">Lists</a></h2>',
      "## [Lists](<https://example.org/other.html#lists>)"),
     ('<h2><a href="/other">Other</a></h2>', "## [Other](<https://example.org/other>)"),
-    ('<h2>See <a href="#lists">Lists</a></h2>',
-     "## See [Lists](<https://example.org/markdown.html#lists>)"),
-    ('<h2><a href="#lists">Lists</a> details</h2>',
-     "## [Lists](<https://example.org/markdown.html#lists>) details"),
+    ('<h2>See <a href="#lists">Lists</a></h2>', "## See Lists"),
+    ('<h2><a href="#lists">Lists</a> details</h2>', "## Lists details"),
 ])
 def test_article_heading_self_links(html, expected):
     url = "https://example.org/markdown.html"
     assert parse_article(f"<main>{html}</main>", url=url)[1] == expected
+
+
+@pytest.mark.parametrize(("html", "expected"), [
+    (('<p>See <a href="#details">the <strong>details</strong> <em>here</em> '
+      '<code>x_y</code></a>.</p>'), "See the **details** *here* `x_y`."),
+    ('<p>Open <a href="/page#part">other page part</a>.</p>',
+     "Open [other page part](<https://example.org/page#part>)."),
+    ('<p>Read <a href="https://example.org/#top">top of page</a>.</p>', "Read top of page."),
+    ('<p>Play <a href="#clip"><img src="/frame.png" alt="Frame"></a></p>',
+     "Play [Image: Frame](<https://example.org/frame.png>)"),
+])
+def test_article_same_page_fragment_links(html, expected):
+    assert parse_article(f"<main>{html}</main>")[1] == expected
 
 
 @pytest.mark.parametrize(("html", "expected"), [
