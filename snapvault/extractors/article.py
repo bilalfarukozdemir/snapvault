@@ -285,7 +285,7 @@ def image_address(node, url):
 
 
 class _MediaLink(Link):
-    """A link produced by an audio or video element, not an ordinary anchor."""
+    """A link produced by an audio, video or iframe element, not an ordinary anchor."""
 
 
 def media_link(node, url):
@@ -326,6 +326,34 @@ def split_linked_media(node, url):
     return Element(node.tag, node.attrs, children, node.is_control), links
 
 
+VIDEO_EMBEDS = (
+    # "videoseries" (a playlist) and "live_stream" are as long as the id of a video.
+    (re.compile(r"https?://(?:www\.)?(?:youtube|youtube-nocookie)\.com"
+                r"/embed/(?!videoseries|live_stream)([A-Za-z0-9_-]{11})(?:[?#/].*)?"),
+     "https://www.youtube.com/watch?v={}", "YouTube video"),
+    (re.compile(r"https?://(?:www\.)?(?:youtube|youtube-nocookie)\.com"
+                r"/embed/videoseries\?(?:.*&)?list=([A-Za-z0-9_-]+)(?:[&#].*)?"),
+     "https://www.youtube.com/playlist?list={}", "YouTube playlist"),
+    (re.compile(r"https?://player\.vimeo\.com/video/(\d+)(?:[?#/].*)?"),
+     "https://vimeo.com/{}", "Vimeo video"),
+)
+
+
+def video_embed_link(node, url):
+    """Link a YouTube or Vimeo iframe to its video page. Other iframes, such as ads, stay hidden."""
+    for name in ("src", "data-src"):  # Lazy-loaded videos have a placeholder in src, or nothing.
+        src = (node.attrs.get(name) or "").strip()
+        try:
+            destination = urljoin(url, src) if src else ""
+        except ValueError:
+            continue
+        for pattern, page, label in VIDEO_EMBEDS:
+            match = pattern.fullmatch(destination)
+            if match:
+                return _MediaLink(label, page.format(match[1]))
+    return None
+
+
 def inline(node, url):
     if isinstance(node, str):
         normalized = " ".join(node.split())
@@ -334,6 +362,9 @@ def inline(node, url):
         if node[-1:].isspace() and node.strip():
             normalized += " "
         return [Text(normalized)]
+    if node.tag == "iframe":
+        link = video_embed_link(node, url)
+        return [link] if link else []
     if is_hidden(node):
         return []
     if node.tag == "br":
@@ -588,7 +619,7 @@ def blocks(nodes, url, wrapper_language=""):
             pending.extend(inline(node, url))
             continue
         tag = node.tag
-        if is_hidden(node):
+        if is_hidden(node) and tag != "iframe":  # iframe is hidden, but may be a video link
             continue
         if contains_blocks(node, url):
             flush()
