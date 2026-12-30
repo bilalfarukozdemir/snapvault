@@ -28,6 +28,8 @@ from snapvault.render import (
 PRIORITY = 100
 HIDDEN = {"script", "style", "nav", "footer", "header", "aside", "noscript", "head",
           "iframe", "object", "template", "form", "svg", "title"}
+HEAD_CONTENT = {"base", "link", "meta", "title", "noscript", "noframes",
+                "style", "script", "template", "html", "head"}
 CONTROLS = {"select", "textarea", "datalist"}
 NOISE = {"navbox", "infobox", "ambox", "metadata", "mw-editsection", "reflist",
          "hatnote", "noprint", "sidebar", "toc"}
@@ -102,6 +104,10 @@ class ArticleParser(HTMLParser):
         self.svg_depth = 0
 
     def handle_starttag(self, tag, attrs):
+        # The head end tag may be omitted, even when the body start tag is omitted too.
+        if (not self.svg_depth and not self.overflow and self.stack[-1].tag == "head"
+                and tag not in HEAD_CONTENT):
+            self.stack.pop()
         if tag == "svg":
             self.svg_depth += 1
         if self.svg_depth:
@@ -183,6 +189,8 @@ class ArticleParser(HTMLParser):
 
     def handle_data(self, data):
         if not self.overflow and not self.svg_depth:
+            if self.stack[-1].tag == "head" and data.strip(" \t\r\n\f"):
+                self.stack.pop()
             self.stack[-1].children.append(data)
 
 

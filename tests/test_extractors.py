@@ -315,6 +315,37 @@ def test_article_hidden_content_and_title():
     assert parse_article("<title>fake</title><p>visible") == ("", "visible")
 
 
+@pytest.mark.parametrize("body", [
+    "<body><main><p>Readable article paragraph.</p></main></body>",
+    "<main><p>Readable article paragraph.</p></main>",
+    "<p>Readable article paragraph.</p>",
+    "<span>Readable article paragraph.</span>",
+    "Readable article paragraph.",
+])
+def test_article_optional_head_end_tag(tmp_path, body):
+    html = ("<!doctype html><html lang='en'><head><title>Sample story</title>"
+            "<meta name='description' content='Metadata only'>"
+            "<template><p>hidden template</p></template>"
+            "<style>hidden style</style><script>hidden script</script>" + body + "</html>")
+    note, source = extract({"kind": "url", "url": "https://example.org/story"},
+                           Context(tmp_path, StubHTTP(html)))
+    assert source == "article"
+    assert not note.warnings
+    assert note.title == "Sample story"
+    assert render_blocks(note.blocks) == "Readable article paragraph."
+
+
+def test_article_explicit_head_end_tag(tmp_path):
+    html = ("<!doctype html><html lang='en'><head><title>Sample story</title>"
+            "<template><p>hidden template</p></template></head>"
+            "<body><main><p>Readable article paragraph.</p></main></body></html>")
+    note, _ = extract({"kind": "url", "url": "https://example.org/story"},
+                      Context(tmp_path, StubHTTP(html)))
+    assert not note.warnings
+    assert note.title == "Sample story"
+    assert render_blocks(note.blocks) == "Readable article paragraph."
+
+
 def test_decorative_images_are_skipped():
     _, body = parse_article(
         "<main><p>Text</p><img src='/spacer.gif' alt=''><img src='/bare.gif' alt>"
