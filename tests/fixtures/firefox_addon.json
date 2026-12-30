@@ -1,0 +1,18 @@
+{
+  "default_locale": "en-US",
+  "name": {
+    "en-US": "Sample Add-on",
+    "fr": "Module compl\u00e9mentaire"
+  },
+  "summary": {
+    "en-US": "A sample add-on for blocking distractions.",
+    "fr": "Un module compl\u00e9mentaire pour bloquer les distractions."
+  },
+  "current_version": {
+    "version": "1.60.0"
+  },
+  "license": {
+    "name": "GPL-3.0"
+  },
+  "average_daily_users": 9000000
+}
