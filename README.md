@@ -21,10 +21,41 @@ It needs Python 3.11 or newer; `uv tool install snapvault` works too.
   title. It works with one link at a time.
 - Existing files are never overwritten. If a page cannot be read, the note still holds the
   link and a warning is printed.
+- YouTube transcripts need an optional package: `pipx install 'snapvault[youtube]'`. The note then
+  has the transcript in the spoken language, with a link to the video for each minute.
 
 YouTube, Reddit, X, Bluesky, Hacker News, Stack Overflow, GitHub, Wikipedia, npm, PyPI and
 [other sites](#known-limits) have their own extractors. Other pages use a
 generic article extractor.
+
+## Use it from an AI agent (MCP)
+
+snapvault can run as a local [MCP](https://modelcontextprotocol.io) server, so Claude, Cursor and
+other agents can read a link as clean Markdown or save it in your notes folder.
+
+```sh
+pipx install 'snapvault[mcp,youtube]'
+claude mcp add snapvault -- snapvault mcp --to ~/notes
+```
+
+For other apps, add this to their MCP settings, with the full path of your folder:
+
+```json
+{
+  "mcpServers": {
+    "snapvault": {
+      "command": "snapvault",
+      "args": ["mcp", "--to", "/home/me/notes"]
+    }
+  }
+}
+```
+
+- `read_link` returns the note and writes nothing. Long notes come in parts.
+- `save_link` writes a new note in the folder you chose and returns its path. The agent cannot
+  choose another folder or change existing notes. Without `--to` there is no `save_link`.
+- The text of a page is untrusted and may contain instructions aimed at the agent. The server
+  tells the agent to ignore them, but that is not a guarantee.
 
 ## Save from your phone
 
@@ -195,7 +226,9 @@ The `user_agent` setting overrides the default HTTP identification header.
   requests, GitLab project descriptions, Stack Overflow questions, Bluesky posts, Steam
   games, Vimeo videos, Spotify links, SoundCloud tracks, Apple Podcasts shows, App Store
   apps, npm, PyPI and crates.io packages and Wikipedia introductions in any language. Other
-  links, including blogs, use a generic HTML article extractor. YouTube transcripts are unavailable.
+  links, including blogs, use a generic HTML article extractor. YouTube transcripts need the
+  `youtube` extra and work only from a computer: YouTube refuses most cloud addresses, such as
+  those of GitHub Actions, so notes saved from the phone do not have them.
   Login-only or JavaScript-rendered pages may yield incomplete notes.
 - Extraction is best effort. Article notes may have extra whitespace, a Source
   section and image links such as `[Image: picture](<https://example.org/image.png>)`.

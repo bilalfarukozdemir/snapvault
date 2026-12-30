@@ -9,7 +9,7 @@ description = "Turn shared captures into Markdown notes in your own repository."
 requires-python = ">=3.11"
 dependencies = ["requests>=2.31", "PyYAML>=6", "idna>=3"]
 license = {text = "MIT"}
-keywords = ["markdown", "obsidian", "url-to-markdown", "read-it-later", "web-clipper", "cli"]
+keywords = ["markdown", "obsidian", "url-to-markdown", "read-it-later", "web-clipper", "cli", "mcp"]
 # Inline, because "snapvault update" copies this file, but no README, into users' repositories.
 readme = {content-type = "text/markdown", text = """
 # snapvault
@@ -38,6 +38,8 @@ Issues = "https://github.com/bilalfarukozdemir/snapvault/issues"
 snapvault = "snapvault.__main__:main"
 
 [project.optional-dependencies]
+mcp = ["mcp>=2.4,<3"]
+youtube = ["youtube-transcript-api>=1.2,<2"]
 dev = ["pytest", "ruff", "jsonschema"]
 
 [tool.setuptools.packages.find]

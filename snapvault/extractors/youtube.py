@@ -1,7 +1,8 @@
 from urllib.parse import urlsplit
 
 from snapvault.models import Note, fallback_title, fetch_warning
-from snapvault.render import Paragraph, Text
+from snapvault.render import Heading, Link, Paragraph, Text
+from snapvault.transcript import fetch_transcript, video_id
 
 PRIORITY = 10
 
@@ -10,6 +11,12 @@ def matches(capture):
     return capture["kind"] == "url" and urlsplit(capture["url"]).hostname in {
         "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"
     }
+
+
+def timestamp(seconds):
+    minutes, seconds = divmod(seconds, 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}:{minutes:02}:{seconds:02}" if hours else f"{minutes}:{seconds:02}"
 
 
 def extract(capture, ctx):
@@ -32,5 +39,14 @@ def extract(capture, ctx):
             channel = author if isinstance(author, str) else ""
         except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
             warnings.append("parse failed: invalid video metadata")
-    body = f"Channel: {channel}\n\nTranscript unavailable." if channel else "Transcript unavailable."
-    return Note(title, [Paragraph([Text(body)])], {"channel": channel}, warnings=warnings)
+    transcript = fetch_transcript(url, ctx)
+    if transcript is None:
+        body = f"Channel: {channel}\n\nTranscript unavailable." if channel else "Transcript unavailable."
+        return Note(title, [Paragraph([Text(body)])], {"channel": channel}, warnings=warnings)
+    language, parts = transcript
+    blocks = [Paragraph([Text(f"Channel: {channel}")])] if channel else []
+    blocks.append(Heading(2, [Text("Transcript")]))
+    for start, text in parts:
+        link = Link(timestamp(start), f"https://www.youtube.com/watch?v={video_id(url)}&t={start}s")
+        blocks.append(Paragraph([link, Text(f" {text}")]))
+    return Note(title, blocks, {"channel": channel, "transcript": language}, warnings=warnings)
