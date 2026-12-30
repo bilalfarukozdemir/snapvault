@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PubmedArticleSet>
+  <PubmedArticle>
+    <MedlineCitation Status="MEDLINE" Owner="NLM">
+      <PMID Version="1">26017442</PMID>
+      <Article PubModel="Print">
+        <Journal>
+          <ISOAbbreviation>Nature</ISOAbbreviation>
+          <Title>Nature</Title>
+          <JournalIssue CitedMedium="Internet">
+            <PubDate>
+              <Year>2015</Year>
+              <Month>Jun</Month>
+            </PubDate>
+          </JournalIssue>
+        </Journal>
+        <ArticleTitle>A <i>sample</i> paper about &amp; things</ArticleTitle>
+        <Abstract>
+          <AbstractText Label="BACKGROUND">Why this was studied.</AbstractText>
+          <AbstractText Label="RESULTS">What was found, with <sup>2</sup> notes.</AbstractText>
+        </Abstract>
+        <AuthorList CompleteYN="Y">
+          <Author ValidYN="Y">
+            <LastName>Doe</LastName>
+            <ForeName>Jane</ForeName>
+          </Author>
+          <Author ValidYN="Y">
+            <LastName>Roe</LastName>
+            <ForeName>Richard</ForeName>
+          </Author>
+          <Author ValidYN="Y">
+            <CollectiveName>Sample Consortium</CollectiveName>
+          </Author>
+        </AuthorList>
+      </Article>
+    </MedlineCitation>
+    <PubmedData>
+      <ArticleIdList>
+        <ArticleId IdType="pubmed">26017442</ArticleId>
+        <ArticleId IdType="doi">10.1000/sample</ArticleId>
+      </ArticleIdList>
+    </PubmedData>
+  </PubmedArticle>
+</PubmedArticleSet>
