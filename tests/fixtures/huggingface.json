@@ -1,0 +1,7 @@
+{
+  "id": "openai/whisper-large-v3",
+  "modelId": "openai/whisper-large-v3",
+  "pipeline_tag": "automatic-speech-recognition",
+  "library_name": "transformers",
+  "tags": ["transformers", "pytorch", "license:mit", "automatic-speech-recognition"]
+}
