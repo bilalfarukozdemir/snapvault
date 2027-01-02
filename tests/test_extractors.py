@@ -939,3 +939,53 @@ def test_article_math_formulas(html, expected):
 ])
 def test_definition_lists(html, expected):
     assert parse_article(f"<main>{html}</main>")[1] == expected
+
+
+AGES = "| Name | Age |\n| --- | --- |\n| Ann | 5 |"
+
+
+@pytest.mark.parametrize(("table", "expected"), [
+    ("<tr><th>Name</th><th>Age</th></tr><tr><td>Ann</td><td>5</td></tr>", AGES),
+    ("""
+      <colgroup><col><col></colgroup>
+      <thead><tr><td>Name</td><td>Age</td></tr></thead>
+      <tbody><tr><th scope="row"><p>Ann</p></th><td colspan="1">5</td></tr></tbody>
+     """, AGES),
+    ("<caption>Ages</caption><tr><th>Name</th><th>Age</th></tr><tr><td>Ann</td><td>5</td></tr>",
+     "Ages\n\n" + AGES),
+    ("<tr><th>Name</th><th>Age</th></tr><tr hidden><td>Bob</td></tr><tr><td>Ann</td><td>5</td></tr>",
+     AGES),
+    (("<tr><th>Type</th><th>Use</th></tr>"
+     "<tr><td><code>str | None</code></td><td>a|b<br><a href='/c'>c</a></td></tr><tr><td></td><td>d</td></tr>"),
+     ("| Type | Use |\n| --- | --- |\n"
+     r"| `str \| None` | a\|b [c](<https://example.org/c>) |" "\n|  | d |")),
+])
+def test_article_simple_table(table, expected):
+    html = f"<main><p>Before</p><table>{table}</table><p>After</p></main>"
+    assert parse_article(html)[1] == f"Before\n\n{expected}\n\nAfter"
+
+
+@pytest.mark.parametrize(("table", "expected"), [
+    ("<table><tr><td>Menu</td><td>Story</td></tr><tr><td>a</td><td>b</td></tr></table>",
+     "Menu\n\nStory\n\na\n\nb"),
+    ("<table role='presentation'><tr><th>A</th></tr><tr><td>b</td></tr></table>", "A\n\nb"),
+    ("<table><tr><th>A</th><th>B</th></tr></table>", "A\n\nB"),
+    ("<table><tr><th>A</th><td>b</td></tr><tr><th>C</th><td>d</td></tr></table>", "A\n\nb\n\nC\n\nd"),
+    ("<table><tr><th colspan='2'>A</th></tr><tr><td>b</td><td>c</td></tr></table>", "A\n\nb\n\nc"),
+    ("<table><tr><th>A</th></tr><tr><td rowspan='2'>b</td></tr><tr><td>c</td></tr></table>",
+     "A\n\nb\n\nc"),
+    ("<table><tr><th>A</th><th>B</th></tr><tr><td>c</td></tr></table>", "A\n\nB\n\nc"),
+    ("<table><thead><tr><th>A</th></tr><tr><th>B</th></tr></thead><tr><td>c</td></tr></table>",
+     "A\n\nB\n\nc"),
+    ("<table><tr><th>A</th></tr><tr><td><ul><li>b</li></ul></td></tr></table>", "A\n\n- b"),
+    ("<table><tr><th>A</th></tr><tr><td><p>b</p><p>c</p></td></tr></table>", "A\n\nb\n\nc"),
+])
+def test_article_other_tables_stay_paragraphs(table, expected):
+    assert parse_article(f"<main>{table}</main>")[1] == expected
+
+
+def test_article_nested_tables():
+    inner = "<table><tr><th>Name</th><th>Age</th></tr><tr><td>Ann</td><td>5</td></tr></table>"
+    _, body = parse_article(
+        f"<main><table><tr><th>A</th></tr><tr><td>{inner}</td></tr></table></main>")
+    assert body == "A\n\n" + AGES

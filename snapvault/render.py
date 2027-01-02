@@ -106,6 +106,13 @@ class CodeBlock:
     lang: str = ""
 
 
+@dataclass
+class Table:
+    """Every cell is a list of inlines, and every row is as long as the header."""
+    header: list[list]
+    rows: list[list[list]]
+
+
 def clean_text(text):
     text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\t", "    ")
     return re.sub(r"[\x00-\x09\x0b-\x1f\x7f\u202a-\u202e\u2066-\u2069]", "", text)
@@ -269,6 +276,7 @@ class Renderer:
         self.output_limit = output_limit
         self.remaining = TOTAL_LIMIT
         self.truncated = False
+        self.in_table = False
 
     def take(self, text):
         limit = min(self.remaining, BLOCK_LIMIT)
@@ -280,6 +288,35 @@ class Renderer:
         result = encoded[:limit].decode("utf-8", errors="ignore")
         self.remaining -= min(len(encoded), limit)
         return result
+
+    def code(self, text):
+        """In a table, | ends the cell even inside a code span, unless it is escaped."""
+        if not self.in_table:
+            return code_span(text)
+        if r"\|" in text:
+            return escape_text(text)  # The two characters cannot be told from an escaped |.
+        return code_span(text).replace("|", r"\|")
+
+    def table_row(self, cells, depth):
+        contents = []
+        for cell in cells:
+            available = self.remaining
+            self.remaining = budget = min(available, BLOCK_LIMIT)
+            # A row is one line, so line breaks become spaces.
+            contents.append(" ".join(self.inlines(cell, depth).split()))
+            self.remaining = max(0, available - (budget - self.remaining) - 1)
+        return "| " + " | ".join(contents) + " |"
+
+    def table(self, node, depth):
+        self.in_table = True
+        lines = [self.table_row(node.header, depth), "|" + " --- |" * len(node.header)]
+        for row in node.rows:
+            if self.remaining <= 0:
+                self.truncated = True
+                break
+            lines.append(self.table_row(row, depth))
+        self.in_table = False
+        return "\n".join(lines)
 
     def inlines(self, nodes, depth):
         if depth > 32:
@@ -293,7 +330,7 @@ class Renderer:
             # Two touching code spans would read as one, so join code until other output follows.
             if content:
                 if code:
-                    parts.append(code_span("".join(code)))
+                    parts.append(self.code("".join(code)))
                     code.clear()
                 parts.append(content)
 
@@ -357,7 +394,7 @@ class Renderer:
                 raise TypeError("Invalid inline content")
         flush()
         if code:
-            parts.append(code_span("".join(code)))
+            parts.append(self.code("".join(code)))
         return add_markers(parts)
 
     def blocks(self, nodes, depth=0):
@@ -409,6 +446,8 @@ class Renderer:
                 if not items:
                     continue
                 content = "\n".join(items)
+            elif isinstance(node, Table):
+                content = self.table(node, depth + 1)
             else:
                 raise TypeError("Invalid block content")
             size += len(content.encode("utf-8")) + 2

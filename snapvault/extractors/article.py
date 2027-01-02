@@ -21,6 +21,7 @@ from snapvault.render import (
     Quote,
     Strikethrough,
     Strong,
+    Table,
     Text,
     safe_url,
 )
@@ -45,6 +46,8 @@ TEX_ENCODINGS = {
     "application/x-tex", "text/x-tex", "application/x-latex", "text/x-latex",
     "text/latex", "tex", "latex",
 }
+TABLE_SECTIONS = {"thead", "tbody", "tfoot"}
+TABLE_TAGS = TABLE_SECTIONS | {"table", "caption", "tr", "td", "th"}
 BLOCK_TAGS = CONTAINERS | HEADINGS | {"p", "pre", "blockquote", "ul", "ol"}
 PARAGRAPH_BOUNDARIES = CONTAINERS | HIDDEN | {"ul", "ol"}
 LIST_BOUNDARIES = {"ul", "ol"} | HIDDEN
@@ -631,6 +634,69 @@ def without_strong(inlines):
     return result
 
 
+def visible_children(node):
+    """The children of a table part, without hidden elements and the whitespace between tags."""
+    return [child for child in node.children
+            if (child.strip() if isinstance(child, str) else not is_hidden(child))]
+
+
+def contains_table_tags(node):
+    return any(child.tag in TABLE_TAGS or contains_table_tags(child)
+               for child in node.children if isinstance(child, Element))
+
+
+def table_cell(node, url):
+    """The inlines of a cell, or None if a Markdown table cell cannot hold its content."""
+    if contains_table_tags(node) or any(
+            (node.attrs.get(name) or "1").strip() != "1" for name in ("rowspan", "colspan")):
+        return None
+    content = blocks(node.children, url)
+    if not content:
+        return []
+    if len(content) == 1 and isinstance(content[0], Paragraph):
+        return content[0].inlines
+    return None
+
+
+def simple_table(node, url):
+    """The blocks of a table with one header row and equally long rows, or None for others.
+
+    Pages also use tables for layout. Those have no header row or say so in their role.
+    """
+    roles = (node.attrs.get("role") or "").lower().split()
+    if {"presentation", "none"}.intersection(roles):
+        return None
+    caption, rows = [], []
+    for child in visible_children(node):
+        if isinstance(child, str):
+            return None
+        if child.tag == "caption" and not contains_table_tags(child):
+            caption.extend(blocks(child.children, url))
+        elif child.tag in TABLE_SECTIONS:
+            rows.extend((row, child.tag == "thead") for row in visible_children(child))
+        elif child.tag == "tr":
+            rows.append((child, False))
+        elif child.tag not in {"colgroup", "col"}:
+            return None
+    cells = []
+    for index, (row, in_head) in enumerate(rows):
+        if isinstance(row, str) or row.tag != "tr" or (in_head and index):
+            return None
+        row_cells = visible_children(row)
+        if any(isinstance(cell, str) or cell.tag not in {"td", "th"} for cell in row_cells):
+            return None
+        if index == 0 and not in_head and any(cell.tag != "th" for cell in row_cells):
+            return None
+        if not row_cells or (cells and len(row_cells) != len(cells[0])):
+            return None
+        cells.append([table_cell(cell, url) for cell in row_cells])
+        if None in cells[-1]:
+            return None
+    if len(cells) < 2:
+        return None
+    return [*caption, Table(cells[0], cells[1:])]
+
+
 def blocks(nodes, url, wrapper_language=""):
     result, pending = [], []
 
@@ -667,6 +733,8 @@ def blocks(nodes, url, wrapper_language=""):
                 ], ordered=ordered, start=start))
             elif tag == "dt" and not any(contains_blocks(child, url) for child in node.children):
                 result.append(Paragraph([Strong(space_media_links(without_strong(inline(node, url))))]))
+            elif tag == "table" and (table := simple_table(node, url)):
+                result.extend(table)
             else:
                 result.extend(blocks(node.children, url, child_language))
         else:
@@ -690,6 +758,8 @@ def has_content(block):
         return has_text(block.inlines)
     if isinstance(block, ListBlock):
         return any(block.items)
+    if isinstance(block, Table):
+        return any(has_text(cell) for row in [block.header, *block.rows] for cell in row)
     return bool(block.blocks if isinstance(block, Quote) else block.text.strip())
 
 

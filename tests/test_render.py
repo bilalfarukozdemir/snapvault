@@ -14,6 +14,7 @@ from snapvault.render import (
     Paragraph,
     Quote,
     Strong,
+    Table,
     Text,
     render_blocks,
 )
@@ -281,3 +282,37 @@ def test_items_and_quotes_left_empty_are_skipped():
     assert render_blocks([ListBlock([a, dropped, b])]) == "- a\n- b"
     assert render_blocks([ListBlock([a, dropped, b], ordered=True, start=3)]) == "3. a\n4. b"
     assert render_blocks([Quote(dropped), ListBlock([dropped]), *b]) == "b"
+
+
+def test_table():
+    table = Table([[Text("Name")], [Strong([Text("Age")])]], [
+        [[Text("a|b")], [Text("1"), LineBreak(), Text("2")]],
+        [[], [Link("x|y", "https://example.org/a|b")]],
+    ])
+    assert render_blocks([Paragraph([Text("Before")]), table]) == (
+        "Before\n\n"
+        "| Name | **Age** |\n"
+        "| --- | --- |\n"
+        r"| a\|b | 1 2 |" "\n"
+        r"|  | [x\|y](<https://example.org/a%7Cb>) |"
+    )
+
+
+@pytest.mark.parametrize(("code", "expected"), [
+    ("a | b", r"`a \| b`"),
+    (r"a\|b", r"a\\\|b"),
+])
+def test_table_code_cannot_end_its_cell(code, expected):
+    assert render_blocks([Table([[Code(code)]], [[[Text("x")]]])]) == f"| {expected} |\n| --- |\n| x |"
+    assert render_blocks([Paragraph([Code(code)])]) == f"`{code}`"
+
+
+def test_table_size_limits():
+    header = [[Text("A")], [Text("B")]]
+    long_cell = render_blocks([Table(header, [[[Text("x" * 200_001)], [Text("y")]]])])
+    assert long_cell.endswith("x | y |\n\n(Content truncated.)")
+    rows = [[[Text("x" * 100_000)], [Text("y")]]] * 30
+    many_rows = render_blocks([Table(header, rows)])
+    assert len(many_rows) < 2_100_000
+    assert many_rows.endswith(" |\n\n(Content truncated.)")
+    assert all(line.count("|") == 3 for line in many_rows.splitlines()[:-2])
